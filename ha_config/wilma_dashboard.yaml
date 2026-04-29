@@ -1,0 +1,47 @@
+- type: sections
+  max_columns: 2
+  title: Wilma
+  path: wilma
+  sections:
+    - type: grid
+      cards:
+        - type: vertical-stack
+          cards:
+            - type: markdown
+              content: |
+                {{ state_attr('sensor.ha_ai_wilma_child1_homework', 'content') }}
+            - type: markdown
+              content: >
+                {{ state_attr('sensor.ha_ai_wilma_child1_calendar', 'content') }}
+              card_mod:
+                style:
+                  ha-markdown $: |
+                    table {
+                      width: 100%;
+                      border-collapse: collapse;
+                      border: none !important;
+                      margin-bottom: 1em;
+                    }
+                    th {
+                      display: none !important;
+                    }
+                    td {
+                      border: none !important;
+                      padding: 2px 4px 2px 0 !important;
+                      vertical-align: top;
+                    }
+                    td:first-child {
+                      width: 50px;
+                      white-space: nowrap;
+                    }
+                    tr:nth-child(even) {
+                      background-color: transparent !important;
+                    }
+                  .: |
+                    ha-card {
+                      margin-top: 0 !important;
+                    }
+                    .card-content {
+                      overflow-y: auto;
+                      max-height: 480px;
+                    }

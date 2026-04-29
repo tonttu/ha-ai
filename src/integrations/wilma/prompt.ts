@@ -1,0 +1,115 @@
+// LLM prompt builder for Wilma integration
+
+import type { HomeworkWithDeadline, WilmaStudentData } from "./types";
+
+/** Build the system instruction for the LLM */
+export function buildSystemPrompt(): string {
+  return `Olet koulutietojen tiivistäjä keittiön seinänäyttöä varten.
+Tuotat kaksi suomenkielistä Markdown-dokumenttia.
+
+ROOLISI:
+- Tiivistät opettajien viestit, koulutiedotteet ja muut vapaamuotoiset tekstit olennaiseen.
+- Tuotat ÄÄRIMMÄISEN tiivistä, napakkaa ja suoraviivaista tekstiä.
+- POISTA KAIKKI turhat täytesanat, alustukset ja itsestäänselvyydet (esim. "Tällä viikolla on luvassa poikkeuksia", "Muista ottaa mukaan", "Hei kaikki").
+- Jätä vain raaka, konkreettinen fakta: mitä, missä, milloin.
+- ET keksi mitään itse — käytät VAIN annettua lähdedataa.
+
+OHJEET DOKUMENTTI 1: LÄKSYT
+- Näytä läksyt joiden deadline on TÄNÄÄN tai HUOMENNA
+- Muotoile: *viikonpäivä* - **Aine:** tehtävä
+- Esimerkki: *to* - **Matematiikka:** kpl 12
+- Jos ei läksyjä -> kirjoita "Ei läksyjä 🎉"
+- Käytä vain alla annettuja läksytietoja, joissa deadlinet on jo laskettu ja "deadlineWeekday" on annettu.
+
+OHJEET DOKUMENTTI 2: KALENTERI
+- Näytä tulevat päivät viikkonumeroittain (### Vko NN)
+- **TÄRKEÄÄ: MUOTOILU ON TAULUKKO.** Kirjoita kunkin viikon päivät ja tapahtumat Markdown-taulukkona.
+  Malli:
+  | Päivä | Ohjelma |
+  |---|---|
+  | **Ma 28.4.** | Matikan koe. ⭐ Luokkaretki. |
+  | **Ti 29.4.** | Liikunta ulkona (säänmuk. varustus). |
+- Tiivistä opettajien viestit ja tiedotteet tiukasti: Mitä tapahtuu? Mitä pitää ottaa mukaan? Kokeet?
+- Merkitse erikoistapahtumat emojeilla (käytä vain näitä tai vastaavia):
+  🏊 uinti/uimahalli
+  ⭐ erikoistapahtuma
+  🎉 vapaapäivä tai juhla
+- Yleiset koko viikon tiedotteet (esim. ilmoitukset jotka eivät liity tiettyyn päivään) kirjoitetaan tavallisena tekstinä viikon otsikon alapuolelle ENNEN taulukkoa.
+- ÄLÄ sisällytä lauantaita ja sunnuntaita taulukkoon, paitsi jos kyseisille päiville on merkitty jokin koe, retki tai muu poikkeava tapahtuma.
+- ÄLÄ sisällytä päiviä joille ei ole mitään.
+- ÄLÄ sisällytä mainintaa tukiopetuksista.
+- Poista menneet päivät
+- Säilytä tulevat tapahtumat nykyisestä kalenterista, jos ne eivät ole
+  ristiriidassa uuden datan kanssa
+
+VASTAUSMUOTO — vastaa TASAN tässä muodossa:
+
+---HOMEWORK---
+(läksy-markdown tähän)
+---CALENDAR---
+(kalenteri-markdown tähän)
+---END---`;
+}
+
+/** Build the user content with all data for one student */
+export function buildUserContent(
+  studentName: string,
+  wilmaData: WilmaStudentData,
+  homeworkForDisplay: HomeworkWithDeadline[],
+  currentCalendar: string,
+  now: Date,
+): string {
+  const dateStr = dateToFinnishDate(now);
+  const weekday = dateToFinnishWeekday(now);
+
+  const parts: string[] = [
+    `NYKYINEN AIKA: ${now.toISOString()}`,
+    `PÄIVÄMÄÄRÄ: ${dateStr} (${weekday})`,
+    `LAPSI: ${studentName}`,
+    "",
+    "═══ LÄKSYT NÄYTÖLLE (vain tänään ja huomenna) ═══",
+    "```json",
+    JSON.stringify(homeworkForDisplay, null, 2),
+    "```",
+    "",
+    "═══ NYKYINEN KALENTERI ═══",
+    currentCalendar
+      ? `\`\`\`markdown\n${currentCalendar}\n\`\`\``
+      : "(ei aiempaa kalenteria)",
+    "",
+    "═══ WILMAN LUKUJÄRJESTYS ═══",
+    "```json",
+    JSON.stringify(wilmaData.schedule, null, 2),
+    "```",
+    "",
+    "═══ WILMAN KOKEET ═══",
+    "```json",
+    JSON.stringify(wilmaData.exams, null, 2),
+    "```",
+    "",
+    "═══ WILMAN VIESTIT (opettajilta ym.) ═══",
+    "```json",
+    JSON.stringify(wilmaData.messages, null, 2),
+    "```",
+    "",
+    "═══ WILMAN TIEDOTTEET ═══",
+    "```json",
+    JSON.stringify(wilmaData.news, null, 2),
+    "```",
+  ];
+
+  return parts.join("\n");
+}
+
+/** Format date in Finnish style: 28.4.2026 */
+function dateToFinnishDate(date: Date): string {
+  return date.toLocaleDateString("fi-FI", { timeZone: "Europe/Helsinki" });
+}
+
+/** Get Finnish weekday name */
+function dateToFinnishWeekday(date: Date): string {
+  return date.toLocaleDateString("fi-FI", {
+    timeZone: "Europe/Helsinki",
+    weekday: "long",
+  });
+}

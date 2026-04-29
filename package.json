@@ -1,0 +1,23 @@
+{
+  "name": "ha-ai",
+  "version": "0.1.0",
+  "description": "LLM-powered Home Assistant integrations",
+  "type": "module",
+  "scripts": {
+    "wilma": "bun run src/integrations/wilma/index.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "@wilm-ai/wilma-cli": "^1.4.2",
+    "mqtt": "^5.0.0",
+    "yaml": "^2.7.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.4.13",
+    "@types/bun": "latest",
+    "typescript": "^5.8.0"
+  }
+}
