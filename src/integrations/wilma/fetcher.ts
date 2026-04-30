@@ -6,7 +6,6 @@ import { join } from "node:path";
 import type {
   WilmaMessageEntry,
   WilmaMessageForLlm,
-  WilmaMessageListEntry,
   WilmaScheduleEntry,
   WilmaStudentData,
 } from "./types";
@@ -127,7 +126,7 @@ function isMessageTooOld(sentAt: string, maxAgeDays: number): boolean {
  */
 async function fetchMessages(studentId: string): Promise<WilmaMessageForLlm[]> {
   // List messages
-  let messageList: WilmaMessageListEntry[];
+  let messageList: WilmaMessageEntry[];
   try {
     const raw = await runWilmaCommand([
       "messages",

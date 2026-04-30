@@ -41,61 +41,72 @@ export type WilmaConfig = z.infer<typeof WilmaConfigSchema>;
 // The exact structure may need adjustment based on actual CLI output.
 
 export interface WilmaScheduleEntry {
-  date: string; // '2026-04-28'
-  start: string; // '08:30'
-  end: string; // '09:15'
-  subject: string; // 'Matematiikka'
-  subjectCode?: string;
-  teacher?: string;
-  teacherCode?: string;
-  room?: string;
-  groupId?: number;
+  /** YYYY-MM-DD */
+  date: string;
+  /** 1=Monday ... 5=Friday */
+  dayOfWeek: number;
+  start: string;
+  end: string;
+  subject: string;
+  subjectCode: string;
+  teacher: string;
+  teacherCode: string;
+  groupId: number;
 }
 
 export interface WilmaExamEntry {
+  examId: number;
+  /** YYYY-MM-DD */
   date: string;
+  name: string;
   subject: string;
-  description?: string; // 'Unit 3 koe - Kpl 7, 8 ja 9'
+  subjectCode: string;
+  topic: string | null;
+  teacher: string;
+  teacherCode: string;
 }
 
 export interface WilmaHomeworkEntry {
-  date: string; // Date when homework was given
+  /** YYYY-MM-DD */
+  date: string;
   subject: string;
-  subjectCode?: string;
-  homework: string; // 'Opettele kpl 8 sanat'
+  subjectCode: string;
+  homework: string;
+  teacher: string;
+  teacherCode: string;
 }
 
-/** Message as returned by `wilma messages list` (no content) */
-export interface WilmaMessageListEntry {
-  wilmaId: number;
-  subject: string;
-  sentAt: string; // ISO date, e.g. '2026-04-24T12:16:00.000Z'
-  folder: string;
-  fetchedAt?: string;
-}
-
-/** Full message as returned by `wilma messages read <id>` */
+/** Message as returned by `wilma messages read|list` */
 export interface WilmaMessageEntry {
   wilmaId: number;
   subject: string;
   sentAt: string;
-  senderName?: string;
-  content: string; // Full message body text
+  folder: string;
+  senderId?: number | null;
+  senderType?: number | null;
+  senderName?: string | null;
+  sendersJson?: Record<string, unknown> | null;
+  status?: number | null;
+  content?: string | null;
+  fetchedAt: string;
 }
 
 /** Trimmed message for LLM context (only relevant fields) */
 export interface WilmaMessageForLlm {
   subject: string;
   sentAt: string;
-  senderName?: string;
-  content: string;
+  senderName?: string | null;
+  content?: string | null;
 }
 
 export interface WilmaNewsEntry {
-  id: number | string;
-  date: string;
+  wilmaId: number;
   title: string;
-  content?: string;
+  subtitle?: string | null;
+  author?: string | null;
+  published?: string | null;
+  content?: string | null;
+  fetchedAt: string;
 }
 
 /** All data fetched from Wilma for one student */
