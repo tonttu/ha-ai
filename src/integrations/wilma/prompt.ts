@@ -39,8 +39,7 @@ OHJEET DOKUMENTTI 2: KALENTERI
 - ÄLÄ sisällytä päiviä joille ei ole mitään.
 - ÄLÄ sisällytä mainintaa tukiopetuksista.
 - Poista menneet päivät
-- Säilytä tulevat tapahtumat nykyisestä kalenterista, jos ne eivät ole
-  ristiriidassa uuden datan kanssa
+- Säilytä tulevat tapahtumat nykyisestä kalenterista, jos ne eivät ole ristiriidassa uuden datan kanssa. Ole äärimmäisen tarkka viikkonumeroiden kanssa, ettei edellisen viikon tapahtumat jää vahingossa mukaan.
 
 VASTAUSMUOTO — vastaa TASAN tässä muodossa:
 
