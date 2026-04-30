@@ -209,7 +209,6 @@ export async function fetchStudentData(
     homework: [],
     messages: [],
     news: [],
-    summary: null,
   };
 
   // Fetch each data type sequentially to avoid CLI concurrent login issues
@@ -304,15 +303,6 @@ export async function fetchStudentData(
     data.news = Array.isArray(newsResult) ? newsResult : [];
   } catch (err) {
     console.warn("Failed to fetch news", {
-      student: studentId,
-      error: String(err),
-    });
-  }
-
-  try {
-    data.summary = await runWilmaCommand(["summary", "--student", studentId]);
-  } catch (err) {
-    console.warn("Failed to fetch summary", {
       student: studentId,
       error: String(err),
     });

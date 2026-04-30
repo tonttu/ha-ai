@@ -105,7 +105,6 @@ export interface WilmaStudentData {
   homework: WilmaHomeworkEntry[];
   messages: WilmaMessageForLlm[];
   news: WilmaNewsEntry[];
-  summary?: unknown;
 }
 
 // -- Processed types --
