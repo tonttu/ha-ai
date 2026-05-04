@@ -62,8 +62,7 @@ export function buildUserContent(
   const weekday = dateToFinnishWeekday(now);
 
   const parts: string[] = [
-    `NYKYINEN AIKA: ${now.toISOString()}`,
-    `PÄIVÄMÄÄRÄ: ${dateStr} (${weekday})`,
+    `PÄIVÄMÄÄRÄ (DD.MM.YYYY): ${dateStr} (${weekday})`,
     `LAPSI: ${studentName}`,
     "",
     "═══ LÄKSYT NÄYTÖLLE (vain tänään ja huomenna) ═══",
@@ -93,7 +92,15 @@ export function buildUserContent(
     "",
     "═══ WILMAN TIEDOTTEET ═══",
     "```json",
-    JSON.stringify(wilmaData.news, null, 2),
+    JSON.stringify(
+      wilmaData.news.map((n) => {
+        // Exclude fetchedAt from hash to avoid unnecessary changes
+        const { fetchedAt: _, ...rest } = n;
+        return rest;
+      }),
+      null,
+      2,
+    ),
     "```",
   ];
 
@@ -111,4 +118,18 @@ function dateToFinnishWeekday(date: Date): string {
     timeZone: "Europe/Helsinki",
     weekday: "long",
   });
+}
+
+/** Compute a hash of the prompt for change detection */
+export function hashPromptData(
+  systemPrompt: string,
+  userContent: string,
+): string {
+  const serialized = JSON.stringify({
+    systemPrompt,
+    userContent,
+  });
+  const hasher = new Bun.CryptoHasher("sha256");
+  hasher.update(serialized);
+  return hasher.digest("hex");
 }

@@ -40,7 +40,6 @@ export function calculateDeadlines(
     const isToday = isTodayBase && currentHour < 10;
 
     return {
-      givenDate: hw.date,
       subject: fullName,
       description: hw.homework,
       deadline: deadlineStr,

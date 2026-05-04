@@ -7,9 +7,9 @@ import { HaMqttClient } from "../../lib/mqtt";
 
 import type { AppConfig } from "../../lib/types";
 import { calculateDeadlines, getRelevantHomeworkForDisplay } from "./deadlines";
-import { fetchStudentData, hashStudentData } from "./fetcher";
+import { fetchStudentData } from "./fetcher";
 import { parseLlmResponse } from "./parser";
-import { buildSystemPrompt, buildUserContent } from "./prompt";
+import { buildSystemPrompt, buildUserContent, hashPromptData } from "./prompt";
 import { publishStudentData } from "./publisher";
 import { readHash, readMarkdown, writeHash, writeMarkdown } from "./state";
 import type { StudentConfig } from "./types";
@@ -17,7 +17,7 @@ import type { StudentConfig } from "./types";
 const DRY_RUN = process.argv.includes("--dry-run");
 
 async function main(): Promise<void> {
-  console.log("Starting Wilma integration", { dryRun: DRY_RUN });
+  console.log("Starting Wilma integration");
   const startTime = Date.now();
 
   // Load configuration
@@ -67,40 +67,9 @@ async function processStudent(
   wilmaConfig: AppConfig["integrations"]["wilma"],
   now: Date,
 ): Promise<void> {
-  console.log("Processing student", { student: student.id });
+  console.log(`Processing student ${student.name} (${student.id})`);
   // Fetch data from Wilma CLI
   const wilmaData = await fetchStudentData(student.id);
-
-  // Check if data has changed (skip LLM if unchanged) - skip this in dry-run
-  const dataHash = hashStudentData(wilmaData);
-  const previousHash = await readHash(student.id);
-
-  if (
-    !DRY_RUN &&
-    wilmaConfig.behavior.skip_if_unchanged &&
-    dataHash === previousHash
-  ) {
-    console.log("Data unchanged, skipping LLM processing", {
-      student: student.id,
-      hash: dataHash.substring(0, 8),
-    });
-
-    // Still publish existing data (in case MQTT retained messages were lost)
-    const existingCalendar = await readMarkdown(`${student.id}_calendar.md`);
-    const existingHomework = await readMarkdown(`${student.id}_homework.md`);
-
-    if (mqtt && (existingCalendar || existingHomework)) {
-      await publishStudentData(
-        mqtt,
-        wilmaConfig,
-        student.id,
-        student.name,
-        existingCalendar,
-        existingHomework,
-      );
-    }
-    return;
-  }
 
   // Calculate homework deadlines (in code, not LLM)
   const homeworkWithDeadlines = calculateDeadlines(
@@ -124,6 +93,35 @@ async function processStudent(
     currentCalendar,
     now,
   );
+
+  // Check if data has changed (skip LLM if unchanged) - skip this in dry-run
+  const dataHash = hashPromptData(systemPrompt, userContent);
+  const previousHash = await readHash(student.id);
+
+  if (
+    !DRY_RUN &&
+    wilmaConfig.behavior.skip_if_unchanged &&
+    dataHash === previousHash
+  ) {
+    console.log(
+      `Data unchanged, skipping LLM processing. Student: ${student.name}, hash: ${dataHash.substring(0, 8)}`,
+    );
+
+    // Still publish existing data (in case MQTT retained messages were lost)
+    const existingHomework = await readMarkdown(`${student.id}_homework.md`);
+
+    if (mqtt && (currentCalendar || existingHomework)) {
+      await publishStudentData(
+        mqtt,
+        wilmaConfig,
+        student.id,
+        student.name,
+        currentCalendar,
+        existingHomework,
+      );
+    }
+    return;
+  }
 
   const llmResponse = await gemini.generateWithSystem(
     systemPrompt,

@@ -9,7 +9,6 @@ import type { HomeworkWithDeadline } from "./types";
 const makeHomework = (
   overrides: Partial<HomeworkWithDeadline>,
 ): HomeworkWithDeadline => ({
-  givenDate: "2026-04-29",
   subject: "Matematiikka",
   description: "kpl 12",
   deadline: "2026-04-30",

@@ -121,7 +121,6 @@ export interface WilmaStudentData {
 // -- Processed types --
 
 export interface HomeworkWithDeadline {
-  givenDate: string;
   subject: string;
   description: string;
   deadline: string | null; // Calculated from schedule, null if unknown

@@ -309,20 +309,3 @@ export async function fetchStudentData(
 
   return data;
 }
-
-/** Compute a hash of the raw Wilma data for change detection */
-export function hashStudentData(data: WilmaStudentData): string {
-  const serialized = JSON.stringify({
-    schedule: data.schedule,
-    exams: data.exams,
-    homework: data.homework,
-    messages: data.messages,
-    news: data.news.map((n) => {
-      const { fetchedAt: _, ...rest } = n; // Exclude fetchedAt from hash
-      return rest;
-    }),
-  });
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(serialized);
-  return hasher.digest("hex");
-}
