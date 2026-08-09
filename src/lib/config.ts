@@ -3,7 +3,13 @@
 
 import { parse as parseYaml } from "yaml";
 import { loadWilmaConfig } from "../integrations/wilma/config";
-import type { AppConfig, LlmConfig, LlmProvider, MqttConfig } from "./types";
+import type {
+  AppConfig,
+  LlmConfig,
+  LlmPricing,
+  LlmProvider,
+  MqttConfig,
+} from "./types";
 
 const CONFIG_PATHS = ["./config/config.yaml", "./config/config.yml"];
 
@@ -31,6 +37,7 @@ export async function loadConfig(): Promise<AppConfig> {
   const llm: LlmConfig = {
     ...llmSelection,
     apiKey: requireEnv(apiKeyEnvName(llmSelection.provider)),
+    pricing: normalizeLlmPricing(wilmaConfig.llm.pricing),
   };
 
   const config: AppConfig = {
@@ -47,6 +54,41 @@ export async function loadConfig(): Promise<AppConfig> {
 interface LlmSelectionInput {
   provider?: LlmProvider;
   model?: string;
+}
+
+interface LlmPricingInput {
+  input_per_million_usd: number;
+  output_per_million_usd: number;
+  cached_input_per_million_usd?: number;
+  cache_write_input_per_million_usd?: number;
+  long_context?: {
+    threshold_tokens: number;
+    input_multiplier: number;
+    output_multiplier: number;
+  };
+}
+
+/** Normalize the YAML price override into the provider-neutral representation. */
+export function normalizeLlmPricing(
+  input: LlmPricingInput | undefined,
+): LlmPricing | undefined {
+  if (!input) return undefined;
+
+  return {
+    inputPerMillionUsd: input.input_per_million_usd,
+    cachedInputPerMillionUsd:
+      input.cached_input_per_million_usd ?? input.input_per_million_usd,
+    cacheWriteInputPerMillionUsd:
+      input.cache_write_input_per_million_usd ?? input.input_per_million_usd,
+    outputPerMillionUsd: input.output_per_million_usd,
+    longContext: input.long_context
+      ? {
+          thresholdTokens: input.long_context.threshold_tokens,
+          inputMultiplier: input.long_context.input_multiplier,
+          outputMultiplier: input.long_context.output_multiplier,
+        }
+      : undefined,
+  };
 }
 
 /** Resolve provider/model defaults while preserving model-only Gemini configs. */

@@ -2,6 +2,11 @@
 
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
+import {
+  type LlmUsageMeter,
+  normalizeGeminiUsage,
+  normalizeOpenAiUsage,
+} from "./llm-usage";
 import type { LlmClient, LlmConfig, LlmGenerationOptions } from "./types";
 
 export class GeminiClient implements LlmClient {
@@ -9,7 +14,10 @@ export class GeminiClient implements LlmClient {
   readonly provider = "gemini" as const;
   readonly model: string;
 
-  constructor(config: LlmConfig) {
+  constructor(
+    config: LlmConfig,
+    private readonly usageMeter?: LlmUsageMeter,
+  ) {
     this.ai = new GoogleGenAI({ apiKey: config.apiKey });
     this.model = config.model;
   }
@@ -31,8 +39,14 @@ export class GeminiClient implements LlmClient {
         contents: prompt,
       });
 
-      return response.text ?? "";
+      const text = response.text ?? "";
+      this.recordUsage(response.modelVersion, response.usageMetadata);
+      return text;
     } catch (err) {
+      this.usageMeter?.recordFailure({
+        provider: this.provider,
+        requestedModel: this.model,
+      });
       console.error("LLM generation failed", {
         provider: this.provider,
         model: this.model,
@@ -60,14 +74,36 @@ export class GeminiClient implements LlmClient {
         contents: userContent,
       });
 
-      return response.text ?? "";
+      const text = response.text ?? "";
+      this.recordUsage(response.modelVersion, response.usageMetadata);
+      return text;
     } catch (err) {
+      this.usageMeter?.recordFailure({
+        provider: this.provider,
+        requestedModel: this.model,
+      });
       console.error("LLM generation failed", {
         provider: this.provider,
         model: this.model,
         error: String(err),
       });
       throw err;
+    }
+  }
+
+  private recordUsage(
+    actualModel: string | undefined,
+    usage: Parameters<typeof normalizeGeminiUsage>[1] | undefined,
+  ): void {
+    const identity = {
+      provider: this.provider,
+      requestedModel: this.model,
+      actualModel,
+    };
+    if (usage) {
+      this.usageMeter?.record(normalizeGeminiUsage(identity, usage));
+    } else {
+      this.usageMeter?.recordUnmetered(identity);
     }
   }
 }
@@ -77,7 +113,10 @@ export class OpenAiClient implements LlmClient {
   readonly provider = "openai" as const;
   readonly model: string;
 
-  constructor(config: LlmConfig) {
+  constructor(
+    config: LlmConfig,
+    private readonly usageMeter?: LlmUsageMeter,
+  ) {
     this.ai = new OpenAI({ apiKey: config.apiKey });
     this.model = config.model;
   }
@@ -114,8 +153,22 @@ export class OpenAiClient implements LlmClient {
         max_output_tokens: options?.maxOutputTokens,
       });
 
+      const identity = {
+        provider: this.provider,
+        requestedModel: this.model,
+        actualModel: response.model,
+      };
+      if (response.usage) {
+        this.usageMeter?.record(normalizeOpenAiUsage(identity, response.usage));
+      } else {
+        this.usageMeter?.recordUnmetered(identity);
+      }
       return response.output_text ?? "";
     } catch (err) {
+      this.usageMeter?.recordFailure({
+        provider: this.provider,
+        requestedModel: this.model,
+      });
       console.error("LLM generation failed", {
         provider: this.provider,
         model: this.model,
@@ -127,8 +180,11 @@ export class OpenAiClient implements LlmClient {
 }
 
 /** Construct the configured provider client. */
-export function createLlmClient(config: LlmConfig): LlmClient {
+export function createLlmClient(
+  config: LlmConfig,
+  usageMeter?: LlmUsageMeter,
+): LlmClient {
   return config.provider === "openai"
-    ? new OpenAiClient(config)
-    : new GeminiClient(config);
+    ? new OpenAiClient(config, usageMeter)
+    : new GeminiClient(config, usageMeter);
 }

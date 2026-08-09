@@ -122,6 +122,45 @@ To keep using Gemini, set `provider: gemini`, choose a Gemini model, and provide
 `GEMINI_API_KEY`. Legacy configs containing only a `gemini-*` model continue to
 work, but log a reminder to add the provider explicitly.
 
+Each run prints one aggregate usage line covering message preprocessing and
+final calendar generation:
+
+```text
+LLM usage: 7 calls | input 18,430 (4,096 cached, 0 cache-write) | output 2,185 (1,210 reasoning) | estimated list-price cost $0.006300 USD
+```
+
+The amount is an estimated USD list-price cost, not an invoice total. Free
+tiers, credits, negotiated discounts, taxes, and provider retries that do not
+return usage are not reflected. Failed calls and successful responses without
+usage metadata are reported as excluded. Unknown models show token usage but no
+cost unless an override is configured.
+
+The built-in catalog covers the default OpenAI and Gemini models. To correct a
+rate immediately or price a private model, configure rates for the active model:
+
+```yaml
+integrations:
+  wilma:
+    llm:
+      provider: openai
+      model: private-model
+      pricing:
+        input_per_million_usd: 1.00
+        cached_input_per_million_usd: 0.10 # Optional; defaults to input rate
+        cache_write_input_per_million_usd: 1.25 # Optional; defaults to input rate
+        output_per_million_usd: 6.00
+        long_context: # Optional
+          threshold_tokens: 272000
+          input_multiplier: 2
+          output_multiplier: 1.5
+```
+
+Built-in prices are maintained in `src/lib/llm-pricing.ts`. Update an exact
+provider/model entry through a reviewed change whenever its price changes, and
+update its authoritative `sourceUrl` and `verifiedAt` date at the same time.
+Catalog rates older than 90 days produce a warning without blocking the run.
+Pricing is never scraped or fetched at runtime.
+
 Recent Wilma messages are summarized individually. Valid summaries are cached
 under `DATA_DIR/message_summary_cache`, so subsequent runs call the LLM only for
 new messages before generating the final calendar. If preprocessing fails, the

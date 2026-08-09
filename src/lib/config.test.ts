@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { apiKeyEnvName, resolveLlmSelection } from "./config";
+import {
+  apiKeyEnvName,
+  normalizeLlmPricing,
+  resolveLlmSelection,
+} from "./config";
 
 describe("LLM configuration", () => {
   test("defaults to OpenAI Luna", () => {
@@ -30,5 +34,29 @@ describe("LLM configuration", () => {
     });
     expect(apiKeyEnvName("openai")).toBe("OPENAI_API_KEY");
     expect(apiKeyEnvName("gemini")).toBe("GEMINI_API_KEY");
+  });
+
+  test("normalizes active-model pricing and defaults special input rates", () => {
+    expect(
+      normalizeLlmPricing({
+        input_per_million_usd: 1,
+        output_per_million_usd: 5,
+        long_context: {
+          threshold_tokens: 200_000,
+          input_multiplier: 2,
+          output_multiplier: 1.5,
+        },
+      }),
+    ).toEqual({
+      inputPerMillionUsd: 1,
+      cachedInputPerMillionUsd: 1,
+      cacheWriteInputPerMillionUsd: 1,
+      outputPerMillionUsd: 5,
+      longContext: {
+        thresholdTokens: 200_000,
+        inputMultiplier: 2,
+        outputMultiplier: 1.5,
+      },
+    });
   });
 });

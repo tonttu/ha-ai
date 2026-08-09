@@ -41,6 +41,21 @@ export interface LlmConfig {
   provider: LlmProvider;
   model: string;
   apiKey: string;
+  pricing?: LlmPricing;
+}
+
+export interface LlmLongContextPricing {
+  thresholdTokens: number;
+  inputMultiplier: number;
+  outputMultiplier: number;
+}
+
+export interface LlmPricing {
+  inputPerMillionUsd: number;
+  cachedInputPerMillionUsd: number;
+  cacheWriteInputPerMillionUsd: number;
+  outputPerMillionUsd: number;
+  longContext?: LlmLongContextPricing;
 }
 
 export interface LlmGenerationOptions {

@@ -3,6 +3,8 @@
 
 import { loadConfig } from "../../lib/config";
 import { createLlmClient } from "../../lib/llm";
+import { formatLlmRunCost, summarizeLlmRunCost } from "../../lib/llm-pricing";
+import { LlmUsageMeter } from "../../lib/llm-usage";
 import { HaMqttClient } from "../../lib/mqtt";
 
 import type { AppConfig, LlmClient } from "../../lib/types";
@@ -28,7 +30,8 @@ async function main(): Promise<void> {
   const wilmaConfig = appConfig.integrations.wilma;
 
   // Initialize clients
-  const llm = createLlmClient(appConfig.llm);
+  const usageMeter = new LlmUsageMeter();
+  const llm = createLlmClient(appConfig.llm, usageMeter);
 
   let mqtt: HaMqttClient | null = null;
 
@@ -52,8 +55,20 @@ async function main(): Promise<void> {
       }
     }
   } finally {
-    if (mqtt) {
-      await mqtt.disconnect();
+    try {
+      if (mqtt) {
+        await mqtt.disconnect();
+      }
+    } finally {
+      const usageSummary = summarizeLlmRunCost(usageMeter.snapshot(), {
+        provider: llm.provider,
+        model: llm.model,
+        override: appConfig.llm.pricing,
+      });
+      console.log(formatLlmRunCost(usageSummary));
+      for (const warning of usageSummary.warnings) {
+        console.warn(warning);
+      }
     }
   }
 

@@ -9,6 +9,23 @@ export const StudentConfigSchema = z.object({
 });
 export type StudentConfig = z.infer<typeof StudentConfigSchema>;
 
+const NonnegativeFiniteNumberSchema = z.number().finite().nonnegative();
+const PositiveFiniteNumberSchema = z.number().finite().positive();
+
+const LlmPricingConfigSchema = z.object({
+  input_per_million_usd: NonnegativeFiniteNumberSchema,
+  output_per_million_usd: NonnegativeFiniteNumberSchema,
+  cached_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
+  cache_write_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
+  long_context: z
+    .object({
+      threshold_tokens: z.number().int().positive(),
+      input_multiplier: PositiveFiniteNumberSchema,
+      output_multiplier: PositiveFiniteNumberSchema,
+    })
+    .optional(),
+});
+
 /** Wilma integration configuration */
 export const WilmaConfigSchema = z.object({
   students: z
@@ -18,6 +35,7 @@ export const WilmaConfigSchema = z.object({
     .object({
       provider: z.enum(["openai", "gemini"]).optional(),
       model: z.string().optional(), // Override global LLM model
+      pricing: LlmPricingConfigSchema.optional(),
     })
     .default({}),
   mqtt: z
