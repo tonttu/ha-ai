@@ -7,7 +7,10 @@ import type {
   LlmGenerationOptions,
   LlmProvider,
 } from "../../lib/types";
-import { preprocessMessages } from "./message-preprocessor";
+import {
+  buildMessageSummarySystemPrompt,
+  preprocessMessages,
+} from "./message-preprocessor";
 import type { StudentConfig, WilmaMessageForLlm } from "./types";
 
 class FakeLlmClient implements LlmClient {
@@ -70,6 +73,20 @@ afterEach(async () => {
 });
 
 describe("Wilma message preprocessing", () => {
+  test("instructs the model to remove ordinary lesson lists but retain exceptions", () => {
+    const systemPrompt = buildMessageSummarySystemPrompt();
+
+    expect(systemPrompt).toContain(
+      "tavallinen viikoittainen tai päiväkohtainen lukujärjestys",
+    );
+    expect(systemPrompt).toContain(
+      "säilytä aloitus-/lopetusaika ja kokoontumispaikka, poista oppiaineet",
+    );
+    expect(systemPrompt).toContain(
+      'Jos viestissä on vain tavallinen lukujärjestys, vastaa {"relevant":false,"summary":""}',
+    );
+  });
+
   test("summarizes once and reuses the cached result", async () => {
     const llm = new FakeLlmClient("openai", "gpt-5.6-luna", [
       JSON.stringify({

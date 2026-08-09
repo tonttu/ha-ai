@@ -26,7 +26,7 @@ KOHDERYHMÄN SUODATUS:
 - Jätä pois sisältö, joka on yksiselitteisesti suunnattu toiselle vuosiluokalle tai ryhmälle.
 - Jos lähde sisältää useiden kohderyhmien asioita, säilytä vain lapselle sopivat ja kaikille yhteiset osat.
 - Säilytä koko koululle suunnattu sisältö. Jos kohderyhmä ei käy lähteestä selvästi ilmi, säilytä sisältö; älä oleta sen olevan epärelevanttia.
-- Lukujärjestys, kokeet ja läksyt ovat jo lapsikohtaisia. Älä suodata niitä koulukontekstin perusteella.
+- Kokeet ja läksyt ovat jo lapsikohtaisia. Älä suodata niitä koulukontekstin perusteella.
 
 OHJEET DOKUMENTTI 1: LÄKSYT
 - Näytä läksyt joiden deadline on TÄNÄÄN tai HUOMENNA
@@ -36,6 +36,10 @@ OHJEET DOKUMENTTI 1: LÄKSYT
 - Käytä vain alla annettuja läksytietoja, joissa deadlinet on jo laskettu ja "deadlineWeekday" on annettu.
 
 OHJEET DOKUMENTTI 2: KALENTERI
+- Kalenteri sisältää VAIN normaalin viikoittaisen lukujärjestyksen ulkopuoliset asiat: kokeet, retket, tapahtumat, juhlat, vapaapäivät, poikkeavat ajat/paikat, varusteet, määräajat ja tehtävät.
+- ÄLÄ tee tai toista tavallista lukujärjestystä. Älä listaa päivän tavallisia oppiaineita tai oppitunteja, vaikka ne olisi lueteltu viestissä, tiedotteessa tai muussa lähteessä.
+- Poista tavalliset lukujärjestysrivit myös NYKYISESTÄ KALENTERISTA; aiempi kalenteri ei kumoa näitä ohjeita.
+- Jos samassa lähteessä on sekä poikkeus että tavallinen ainelista, säilytä vain poikkeus. Esimerkiksi "koulu alkaa klo 8.55 yläkoulun pihalta, päättyy klo 13; maantieto, musiikki, matematiikka" -> säilytä vain poikkeava aloitus-/lopetusaika ja kokoontumispaikka. Pelkkä "suomen kieli, matematiikka, historia" -> älä lisää päivää lainkaan.
 - Näytä tulevat päivät viikkonumeroittain (### Vko NN)
 - **TÄRKEÄÄ: MUOTOILU ON TAULUKKO.** Kirjoita kunkin viikon päivät ja tapahtumat Markdown-taulukkona.
   Malli:
@@ -93,11 +97,6 @@ export function buildUserContent(
     currentCalendar
       ? `\`\`\`markdown\n${currentCalendar}\n\`\`\``
       : "(ei aiempaa kalenteria)",
-    "",
-    "═══ WILMAN LUKUJÄRJESTYS ═══",
-    "```json",
-    JSON.stringify(wilmaData.schedule, null, 2),
-    "```",
     "",
     "═══ WILMAN KOKEET ═══",
     "```json",

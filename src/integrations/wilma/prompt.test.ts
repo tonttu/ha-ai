@@ -39,6 +39,40 @@ describe("Wilma final prompt", () => {
     expect(content).not.toContain("RAW MESSAGE BODY MUST NOT APPEAR");
   });
 
+  test("does not expose the raw timetable to calendar generation", () => {
+    const data: WilmaStudentData = {
+      schedule: [
+        {
+          date: "2026-08-13",
+          dayOfWeek: 4,
+          start: "08:00",
+          end: "08:45",
+          subject: "ORDINARY TIMETABLE SUBJECT",
+          subjectCode: "SUBJECT",
+          teacher: "Teacher",
+          teacherCode: "TEACHER",
+          groupId: 1,
+        },
+      ],
+      exams: [],
+      homework: [],
+      news: [],
+      messages: [],
+    };
+
+    const content = buildUserContent(
+      { id: "student", name: "Oppilas" },
+      data,
+      [],
+      [],
+      "",
+      new Date("2026-08-08T12:00:00+03:00"),
+    );
+
+    expect(content).not.toContain("WILMAN LUKUJÄRJESTYS");
+    expect(content).not.toContain("ORDINARY TIMETABLE SUBJECT");
+  });
+
   test("includes school context and changes the final prompt hash with it", () => {
     const data: WilmaStudentData = {
       schedule: [],
@@ -96,8 +130,20 @@ describe("Wilma final prompt", () => {
     expect(systemPrompt).toContain(
       "Jos kohderyhmä ei käy lähteestä selvästi ilmi, säilytä sisältö",
     );
+    expect(systemPrompt).toContain("Kokeet ja läksyt ovat jo lapsikohtaisia");
+  });
+
+  test("explicitly excludes the normal timetable from the calendar", () => {
+    const systemPrompt = buildSystemPrompt();
+
     expect(systemPrompt).toContain(
-      "Lukujärjestys, kokeet ja läksyt ovat jo lapsikohtaisia",
+      "Kalenteri sisältää VAIN normaalin viikoittaisen lukujärjestyksen ulkopuoliset asiat",
+    );
+    expect(systemPrompt).toContain(
+      "Poista tavalliset lukujärjestysrivit myös NYKYISESTÄ KALENTERISTA",
+    );
+    expect(systemPrompt).toContain(
+      'Pelkkä "suomen kieli, matematiikka, historia" -> älä lisää päivää lainkaan',
     );
   });
 
