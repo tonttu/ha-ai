@@ -10,11 +10,15 @@ integrations:
         name: Child 2
 
     llm:
-      model: gemini-2.5-flash
+      provider: openai
+      model: gpt-5.6-luna
+      # Gemini remains supported:
+      # provider: gemini
+      # model: gemini-2.5-flash
 
     mqtt:
       topic_prefix: ha-ai/wilma
       discovery_prefix: homeassistant
 
     behavior:
-      skip_if_unchanged: true # Skip LLM call if raw data hasn't changed
+      skip_if_unchanged: true # Skip final LLM call if prepared data hasn't changed

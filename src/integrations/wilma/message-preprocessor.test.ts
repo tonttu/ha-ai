@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type {
+  LlmClient,
+  LlmGenerationOptions,
+  LlmProvider,
+} from "../../lib/types";
+import { preprocessMessages } from "./message-preprocessor";
+import type { WilmaMessageForLlm } from "./types";
+
+class FakeLlmClient implements LlmClient {
+  readonly calls: Array<{
+    systemInstruction: string;
+    userContent: string;
+    options?: LlmGenerationOptions;
+  }> = [];
+
+  constructor(
+    readonly provider: LlmProvider,
+    readonly model: string,
+    private readonly responses: Array<string | Error>,
+  ) {}
+
+  async generate(): Promise<string> {
+    throw new Error("Not used by message preprocessing");
+  }
+
+  async generateWithSystem(
+    systemInstruction: string,
+    userContent: string,
+    options?: LlmGenerationOptions,
+  ): Promise<string> {
+    this.calls.push({ systemInstruction, userContent, options });
+    const response = this.responses.shift();
+    if (response instanceof Error) throw response;
+    if (response === undefined) throw new Error("No fake response configured");
+    return response;
+  }
+}
+
+const makeMessage = (
+  overrides: Partial<WilmaMessageForLlm> = {},
+): WilmaMessageForLlm => ({
+  wilmaId: 123,
+  subject: "Retkipäivä",
+  sentAt: "2026-08-08T09:00:00.000Z",
+  senderName: "Opettaja",
+  content: "Retki on tiistaina. Ota eväät mukaan.",
+  ...overrides,
+});
+
+let cacheRoot: string;
+
+beforeEach(async () => {
+  cacheRoot = await mkdtemp(join(tmpdir(), "ha-ai-message-summary-"));
+});
+
+afterEach(async () => {
+  await rm(cacheRoot, { recursive: true, force: true });
+});
+
+describe("Wilma message preprocessing", () => {
+  test("summarizes once and reuses the cached result", async () => {
+    const llm = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      JSON.stringify({
+        relevant: true,
+        summary: "Retki tiistaina; eväät mukaan.",
+      }),
+    ]);
+
+    const first = await preprocessMessages("student", [makeMessage()], llm, {
+      cacheRoot,
+    });
+    const second = await preprocessMessages("student", [makeMessage()], llm, {
+      cacheRoot,
+    });
+
+    expect(first.messages[0]).toEqual({
+      subject: "Retkipäivä",
+      sentAt: "2026-08-08T09:00:00.000Z",
+      senderName: "Opettaja",
+      summary: "Retki tiistaina; eväät mukaan.",
+      preprocessed: true,
+    });
+    expect(first.stats.generated).toBe(1);
+    expect(second.stats.cacheHits).toBe(1);
+    expect(llm.calls).toHaveLength(1);
+    expect(llm.calls[0]?.options?.reasoningEffort).toBe("low");
+  });
+
+  test("invalidates only when source or generation identity changes", async () => {
+    const firstClient = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      '{"relevant":true,"summary":"Ensimmäinen"}',
+      '{"relevant":true,"summary":"Muuttunut"}',
+    ]);
+
+    await preprocessMessages("student", [makeMessage()], firstClient, {
+      cacheRoot,
+    });
+    await preprocessMessages(
+      "student",
+      [makeMessage({ content: "Retki siirtyi keskiviikolle." })],
+      firstClient,
+      { cacheRoot },
+    );
+
+    const secondClient = new FakeLlmClient("gemini", "gemini-2.5-flash", [
+      '{"relevant":true,"summary":"Gemini-yhteenveto"}',
+    ]);
+    await preprocessMessages(
+      "student",
+      [makeMessage({ content: "Retki siirtyi keskiviikolle." })],
+      secondClient,
+      { cacheRoot },
+    );
+
+    expect(firstClient.calls).toHaveLength(2);
+    expect(secondClient.calls).toHaveLength(1);
+  });
+
+  test("omits irrelevant cached messages", async () => {
+    const llm = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      '{"relevant":false,"summary":""}',
+    ]);
+
+    const first = await preprocessMessages("student", [makeMessage()], llm, {
+      cacheRoot,
+    });
+    const second = await preprocessMessages("student", [makeMessage()], llm, {
+      cacheRoot,
+    });
+
+    expect(first.messages).toEqual([]);
+    expect(first.stats).toMatchObject({ generated: 1, irrelevant: 1 });
+    expect(second.stats).toMatchObject({ cacheHits: 1, irrelevant: 1 });
+    expect(llm.calls).toHaveLength(1);
+  });
+
+  test("falls back to raw content and retries after a failure", async () => {
+    const failingClient = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      new Error("temporary failure"),
+    ]);
+    const fallback = await preprocessMessages(
+      "student",
+      [makeMessage()],
+      failingClient,
+      { cacheRoot },
+    );
+
+    expect(fallback.messages[0]).toMatchObject({
+      summary: "Retki on tiistaina. Ota eväät mukaan.",
+      preprocessed: false,
+    });
+    expect(fallback.stats.rawFallbacks).toBe(1);
+
+    const retryClient = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      '{"relevant":true,"summary":"Retki tiistaina; eväät mukaan."}',
+    ]);
+    const retry = await preprocessMessages(
+      "student",
+      [makeMessage()],
+      retryClient,
+      { cacheRoot },
+    );
+
+    expect(retry.stats.generated).toBe(1);
+    expect(retry.messages[0]?.preprocessed).toBe(true);
+    expect(retryClient.calls).toHaveLength(1);
+  });
+
+  test("treats malformed JSON as a preprocessing failure", async () => {
+    const llm = new FakeLlmClient("openai", "gpt-5.6-luna", ["not-json"]);
+    const result = await preprocessMessages("student", [makeMessage()], llm, {
+      cacheRoot,
+    });
+
+    expect(result.stats.rawFallbacks).toBe(1);
+    expect(result.messages[0]?.preprocessed).toBe(false);
+  });
+});

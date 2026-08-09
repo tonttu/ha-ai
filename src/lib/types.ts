@@ -27,9 +27,43 @@ export interface MqttDiscoveryPayload {
 
 // -- LLM --
 
+export type LlmProvider = "openai" | "gemini";
+
+export type LlmReasoningEffort =
+  | "none"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max";
+
 export interface LlmConfig {
+  provider: LlmProvider;
   model: string;
   apiKey: string;
+}
+
+export interface LlmGenerationOptions {
+  reasoningEffort?: LlmReasoningEffort;
+  maxOutputTokens?: number;
+}
+
+export interface LlmClient {
+  readonly provider: LlmProvider;
+  readonly model: string;
+  generate(prompt: string, options?: LlmGenerationOptions): Promise<string>;
+  generateWithSystem(
+    systemInstruction: string,
+    userContent: string,
+    options?: LlmGenerationOptions,
+  ): Promise<string>;
+}
+
+export interface LlmGenerationIdentity {
+  provider: LlmProvider;
+  model: string;
+  reasoningEffort?: LlmReasoningEffort;
+  maxOutputTokens?: number;
 }
 
 // -- Config --

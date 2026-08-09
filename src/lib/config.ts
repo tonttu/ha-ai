@@ -3,7 +3,7 @@
 
 import { parse as parseYaml } from "yaml";
 import { loadWilmaConfig } from "../integrations/wilma/config";
-import type { AppConfig, LlmConfig, MqttConfig } from "./types";
+import type { AppConfig, LlmConfig, LlmProvider, MqttConfig } from "./types";
 
 const CONFIG_PATHS = ["./config/config.yaml", "./config/config.yml"];
 
@@ -27,9 +27,10 @@ export async function loadConfig(): Promise<AppConfig> {
 
   const wilmaConfig = loadWilmaConfig(integrations.wilma);
 
+  const llmSelection = resolveLlmSelection(wilmaConfig.llm);
   const llm: LlmConfig = {
-    model: wilmaConfig.llm?.model || "gemini-2.5-flash",
-    apiKey: requireEnv("GEMINI_API_KEY"),
+    ...llmSelection,
+    apiKey: requireEnv(apiKeyEnvName(llmSelection.provider)),
   };
 
   const config: AppConfig = {
@@ -41,6 +42,40 @@ export async function loadConfig(): Promise<AppConfig> {
   };
 
   return config;
+}
+
+interface LlmSelectionInput {
+  provider?: LlmProvider;
+  model?: string;
+}
+
+/** Resolve provider/model defaults while preserving model-only Gemini configs. */
+export function resolveLlmSelection(
+  input: LlmSelectionInput,
+  warn: (message: string) => void = console.warn,
+): Pick<LlmConfig, "provider" | "model"> {
+  let provider = input.provider;
+
+  if (!provider && input.model) {
+    provider = input.model.startsWith("gemini-") ? "gemini" : "openai";
+    warn(
+      `LLM provider is not configured; inferred ${provider} from model ${input.model}. Add integrations.wilma.llm.provider to config.yaml.`,
+    );
+  }
+
+  provider ??= "openai";
+
+  return {
+    provider,
+    model:
+      input.model ||
+      (provider === "openai" ? "gpt-5.6-luna" : "gemini-2.5-flash"),
+  };
+}
+
+/** Return the API-key environment variable required by a provider. */
+export function apiKeyEnvName(provider: LlmProvider): string {
+  return provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY";
 }
 
 /** Load YAML config file if it exists */

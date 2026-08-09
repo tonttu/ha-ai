@@ -2,12 +2,13 @@
 // Orchestrates: fetch -> deadline calculation -> LLM -> save -> publish
 
 import { loadConfig } from "../../lib/config";
-import { GeminiClient } from "../../lib/llm";
+import { createLlmClient } from "../../lib/llm";
 import { HaMqttClient } from "../../lib/mqtt";
 
-import type { AppConfig } from "../../lib/types";
+import type { AppConfig, LlmClient } from "../../lib/types";
 import { calculateDeadlines, getRelevantHomeworkForDisplay } from "./deadlines";
 import { fetchStudentData } from "./fetcher";
+import { preprocessMessages } from "./message-preprocessor";
 import { parseLlmResponse } from "./parser";
 import { buildSystemPrompt, buildUserContent, hashPromptData } from "./prompt";
 import { publishStudentData } from "./publisher";
@@ -15,6 +16,8 @@ import { readHash, readMarkdown, writeHash, writeMarkdown } from "./state";
 import type { StudentConfig } from "./types";
 
 const DRY_RUN = process.argv.includes("--dry-run");
+const FINAL_REASONING_EFFORT = "medium" as const;
+const FINAL_MAX_OUTPUT_TOKENS = 8_000;
 
 async function main(): Promise<void> {
   console.log("Starting Wilma integration");
@@ -25,8 +28,7 @@ async function main(): Promise<void> {
   const wilmaConfig = appConfig.integrations.wilma;
 
   // Initialize clients
-  const llmModel = wilmaConfig.llm.model || appConfig.llm.model;
-  const gemini = new GeminiClient({ ...appConfig.llm, model: llmModel });
+  const llm = createLlmClient(appConfig.llm);
 
   let mqtt: HaMqttClient | null = null;
 
@@ -40,7 +42,7 @@ async function main(): Promise<void> {
     const now = new Date();
     for (const student of wilmaConfig.students) {
       try {
-        await processStudent(student, gemini, mqtt, wilmaConfig, now);
+        await processStudent(student, llm, mqtt, wilmaConfig, now);
       } catch (err) {
         console.error("Failed to process student", {
           student: student.id,
@@ -62,7 +64,7 @@ async function main(): Promise<void> {
 /** Process a single student: fetch -> process -> publish */
 async function processStudent(
   student: StudentConfig,
-  gemini: GeminiClient,
+  llm: LlmClient,
   mqtt: HaMqttClient | null,
   wilmaConfig: AppConfig["integrations"]["wilma"],
   now: Date,
@@ -84,18 +86,35 @@ async function processStudent(
   // Read current calendar markdown
   const currentCalendar = await readMarkdown(`${student.id}_calendar.md`);
 
+  // Summarize only new/changed messages; reuse cached summaries for the rest.
+  const preprocessedMessages = await preprocessMessages(
+    student.id,
+    wilmaData.messages,
+    llm,
+  );
+  console.log("Message preprocessing complete", {
+    student: student.id,
+    ...preprocessedMessages.stats,
+  });
+
   // Build prompts and call LLM
   const systemPrompt = buildSystemPrompt();
   const userContent = buildUserContent(
     student.name,
     wilmaData,
     homeworkForDisplay,
+    preprocessedMessages.messages,
     currentCalendar,
     now,
   );
 
   // Check if data has changed (skip LLM if unchanged) - skip this in dry-run
-  const dataHash = hashPromptData(systemPrompt, userContent);
+  const dataHash = hashPromptData(systemPrompt, userContent, {
+    provider: llm.provider,
+    model: llm.model,
+    reasoningEffort: FINAL_REASONING_EFFORT,
+    maxOutputTokens: FINAL_MAX_OUTPUT_TOKENS,
+  });
   const previousHash = await readHash(student.id);
 
   if (
@@ -123,10 +142,10 @@ async function processStudent(
     return;
   }
 
-  const llmResponse = await gemini.generateWithSystem(
-    systemPrompt,
-    userContent,
-  );
+  const llmResponse = await llm.generateWithSystem(systemPrompt, userContent, {
+    reasoningEffort: FINAL_REASONING_EFFORT,
+    maxOutputTokens: FINAL_MAX_OUTPUT_TOKENS,
+  });
 
   // Parse LLM response
   const { calendar, homework } = parseLlmResponse(llmResponse);

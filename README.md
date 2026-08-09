@@ -15,7 +15,9 @@ a condensed view for a kitchen wall display (e.g., Shelly Wall Display X2i).
 
 - Fetches schedules, exams, homework, messages, and news from Wilma
 - Calculates homework deadlines based on the schedule
-- Summarizes teacher messages into a concise calendar using an LLM (Gemini)
+- Incrementally summarizes new teacher messages and caches the compact results
+- Generates a concise calendar using OpenAI GPT-5.6 Luna by default
+- Can use Gemini instead through configuration
 - Publishes the result to Home Assistant as Markdown cards via MQTT
 
 ## Installation
@@ -30,8 +32,8 @@ cd ha-ai
 cp .env.example .env
 cp config/config.example.yaml config/config.yaml
 
-# Edit .env: GEMINI_API_KEY, MQTT settings
-# Edit config/config.yaml: children's names
+# Edit .env: OPENAI_API_KEY, MQTT settings
+# Edit config/config.yaml: children's names and LLM provider/model
 ```
 
 ### 2. Build Docker Image
@@ -93,14 +95,37 @@ bun test
 
 ## Environment Variables
 
-| Variable         | Required | Description                                 |
-| ---------------- | -------- | ------------------------------------------- |
-| `GEMINI_API_KEY` | ✅       | Google Gemini API key                       |
-| `MQTT_HOST`      | ✅       | MQTT broker address                         |
-| `MQTT_PORT`      |          | MQTT port (default: 1883)                   |
-| `MQTT_USERNAME`  | ✅       | MQTT username                               |
-| `MQTT_PASSWORD`  | ✅       | MQTT password                               |
-| `DATA_DIR`       |          | Data directory path (default: ./data/wilma) |
+| Variable         | Required                  | Description                                 |
+| ---------------- | ------------------------- | ------------------------------------------- |
+| `OPENAI_API_KEY` | When provider is `openai` | OpenAI API key                              |
+| `GEMINI_API_KEY` | When provider is `gemini` | Google Gemini API key                       |
+| `MQTT_HOST`      | ✅                        | MQTT broker address                         |
+| `MQTT_PORT`      |                           | MQTT port (default: 1883)                   |
+| `MQTT_USERNAME`  | ✅                        | MQTT username                               |
+| `MQTT_PASSWORD`  | ✅                        | MQTT password                               |
+| `DATA_DIR`       |                           | Data directory path (default: ./data/wilma) |
+
+## LLM Configuration
+
+OpenAI GPT-5.6 Luna is the default. Configure the provider and model in
+`config/config.yaml`:
+
+```yaml
+integrations:
+  wilma:
+    llm:
+      provider: openai
+      model: gpt-5.6-luna
+```
+
+To keep using Gemini, set `provider: gemini`, choose a Gemini model, and provide
+`GEMINI_API_KEY`. Legacy configs containing only a `gemini-*` model continue to
+work, but log a reminder to add the provider explicitly.
+
+Recent Wilma messages are summarized individually. Valid summaries are cached
+under `DATA_DIR/message_summary_cache`, so subsequent runs call the LLM only for
+new messages before generating the final calendar. If preprocessing fails, the
+raw message is used for that run and preprocessing is retried later.
 
 ## Licenses & Disclaimer
 

@@ -156,6 +156,7 @@ async function fetchMessages(studentId: string): Promise<WilmaMessageForLlm[]> {
     const cached = await readCachedMessage(studentId, msg.wilmaId);
     if (cached) {
       fullMessages.push({
+        wilmaId: cached.wilmaId,
         subject: cached.subject,
         sentAt: cached.sentAt,
         senderName: cached.senderName,
@@ -179,6 +180,7 @@ async function fetchMessages(studentId: string): Promise<WilmaMessageForLlm[]> {
       await cacheMessage(studentId, fullMsg);
 
       fullMessages.push({
+        wilmaId: fullMsg.wilmaId,
         subject: fullMsg.subject,
         sentAt: fullMsg.sentAt,
         senderName: fullMsg.senderName,

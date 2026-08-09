@@ -16,6 +16,7 @@ export const WilmaConfigSchema = z.object({
     .min(1, "At least one student must be defined"),
   llm: z
     .object({
+      provider: z.enum(["openai", "gemini"]).optional(),
       model: z.string().optional(), // Override global LLM model
     })
     .default({}),
@@ -93,10 +94,20 @@ export interface WilmaMessageEntry {
 
 /** Trimmed message for LLM context (only relevant fields) */
 export interface WilmaMessageForLlm {
+  wilmaId: number;
   subject: string;
   sentAt: string;
   senderName?: string | null;
   content?: string | null;
+}
+
+/** Message content prepared for the final calendar-generation prompt. */
+export interface PreparedWilmaMessage {
+  subject: string;
+  sentAt: string;
+  senderName?: string | null;
+  summary: string;
+  preprocessed: boolean;
 }
 
 export interface WilmaNewsEntry {
