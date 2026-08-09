@@ -8,7 +8,7 @@ import type {
   LlmProvider,
 } from "../../lib/types";
 import { preprocessMessages } from "./message-preprocessor";
-import type { WilmaMessageForLlm } from "./types";
+import type { StudentConfig, WilmaMessageForLlm } from "./types";
 
 class FakeLlmClient implements LlmClient {
   readonly calls: Array<{
@@ -51,6 +51,14 @@ const makeMessage = (
   ...overrides,
 });
 
+const makeStudent = (
+  overrides: Partial<StudentConfig> = {},
+): StudentConfig => ({
+  id: "student",
+  name: "Oppilas",
+  ...overrides,
+});
+
 let cacheRoot: string;
 
 beforeEach(async () => {
@@ -70,12 +78,22 @@ describe("Wilma message preprocessing", () => {
       }),
     ]);
 
-    const first = await preprocessMessages("student", [makeMessage()], llm, {
-      cacheRoot,
-    });
-    const second = await preprocessMessages("student", [makeMessage()], llm, {
-      cacheRoot,
-    });
+    const first = await preprocessMessages(
+      makeStudent(),
+      [makeMessage()],
+      llm,
+      {
+        cacheRoot,
+      },
+    );
+    const second = await preprocessMessages(
+      makeStudent(),
+      [makeMessage()],
+      llm,
+      {
+        cacheRoot,
+      },
+    );
 
     expect(first.messages[0]).toEqual({
       subject: "Retkipäivä",
@@ -90,17 +108,52 @@ describe("Wilma message preprocessing", () => {
     expect(llm.calls[0]?.options?.reasoningEffort).toBe("low");
   });
 
-  test("invalidates only when source or generation identity changes", async () => {
+  test("passes school context to the model and invalidates cache when it changes", async () => {
+    const llm = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      '{"relevant":true,"summary":"Viides luokka"}',
+      '{"relevant":true,"summary":"Kuudes luokka"}',
+    ]);
+
+    await preprocessMessages(
+      makeStudent({
+        school_context: { grade: "5", groups: ["5A"] },
+      }),
+      [makeMessage()],
+      llm,
+      { cacheRoot },
+    );
+    await preprocessMessages(
+      makeStudent({
+        school_context: { grade: "6", groups: ["6A"] },
+      }),
+      [makeMessage()],
+      llm,
+      { cacheRoot },
+    );
+
+    expect(llm.calls).toHaveLength(2);
+    expect(JSON.parse(llm.calls[0]?.userContent ?? "{}")).toMatchObject({
+      student: {
+        name: "Oppilas",
+        schoolContext: { grade: "5", groups: ["5A"] },
+      },
+    });
+    expect(llm.calls[0]?.systemInstruction).toContain(
+      "Jos kohderyhmä puuttuu tai jää epäselväksi",
+    );
+  });
+
+  test("invalidates when source or generation identity changes", async () => {
     const firstClient = new FakeLlmClient("openai", "gpt-5.6-luna", [
       '{"relevant":true,"summary":"Ensimmäinen"}',
       '{"relevant":true,"summary":"Muuttunut"}',
     ]);
 
-    await preprocessMessages("student", [makeMessage()], firstClient, {
+    await preprocessMessages(makeStudent(), [makeMessage()], firstClient, {
       cacheRoot,
     });
     await preprocessMessages(
-      "student",
+      makeStudent(),
       [makeMessage({ content: "Retki siirtyi keskiviikolle." })],
       firstClient,
       { cacheRoot },
@@ -110,7 +163,7 @@ describe("Wilma message preprocessing", () => {
       '{"relevant":true,"summary":"Gemini-yhteenveto"}',
     ]);
     await preprocessMessages(
-      "student",
+      makeStudent(),
       [makeMessage({ content: "Retki siirtyi keskiviikolle." })],
       secondClient,
       { cacheRoot },
@@ -125,12 +178,22 @@ describe("Wilma message preprocessing", () => {
       '{"relevant":false,"summary":""}',
     ]);
 
-    const first = await preprocessMessages("student", [makeMessage()], llm, {
-      cacheRoot,
-    });
-    const second = await preprocessMessages("student", [makeMessage()], llm, {
-      cacheRoot,
-    });
+    const first = await preprocessMessages(
+      makeStudent(),
+      [makeMessage()],
+      llm,
+      {
+        cacheRoot,
+      },
+    );
+    const second = await preprocessMessages(
+      makeStudent(),
+      [makeMessage()],
+      llm,
+      {
+        cacheRoot,
+      },
+    );
 
     expect(first.messages).toEqual([]);
     expect(first.stats).toMatchObject({ generated: 1, irrelevant: 1 });
@@ -143,7 +206,7 @@ describe("Wilma message preprocessing", () => {
       new Error("temporary failure"),
     ]);
     const fallback = await preprocessMessages(
-      "student",
+      makeStudent(),
       [makeMessage()],
       failingClient,
       { cacheRoot },
@@ -159,7 +222,7 @@ describe("Wilma message preprocessing", () => {
       '{"relevant":true,"summary":"Retki tiistaina; eväät mukaan."}',
     ]);
     const retry = await preprocessMessages(
-      "student",
+      makeStudent(),
       [makeMessage()],
       retryClient,
       { cacheRoot },
@@ -172,9 +235,14 @@ describe("Wilma message preprocessing", () => {
 
   test("treats malformed JSON as a preprocessing failure", async () => {
     const llm = new FakeLlmClient("openai", "gpt-5.6-luna", ["not-json"]);
-    const result = await preprocessMessages("student", [makeMessage()], llm, {
-      cacheRoot,
-    });
+    const result = await preprocessMessages(
+      makeStudent(),
+      [makeMessage()],
+      llm,
+      {
+        cacheRoot,
+      },
+    );
 
     expect(result.stats.rawFallbacks).toBe(1);
     expect(result.messages[0]?.preprocessed).toBe(false);

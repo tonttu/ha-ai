@@ -6,8 +6,19 @@ integrations:
     students:
       - id: child1
         name: Child 1
+        school_context:
+          grade: "5"
+          groups:
+            - "5A"
+            - "A2 German"
+          # Optional details not covered by grade or group names:
+          notes: "Attends the afternoon club"
       - id: child2
         name: Child 2
+        school_context:
+          grade: "3"
+          groups:
+            - "3B"
 
     llm:
       provider: openai

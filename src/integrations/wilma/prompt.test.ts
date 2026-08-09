@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildUserContent, hashPromptData } from "./prompt";
+import { buildSystemPrompt, buildUserContent, hashPromptData } from "./prompt";
 import type { WilmaStudentData } from "./types";
 
 describe("Wilma final prompt", () => {
@@ -20,7 +20,7 @@ describe("Wilma final prompt", () => {
     };
 
     const content = buildUserContent(
-      "Oppilas",
+      { id: "student", name: "Oppilas" },
       data,
       [],
       [
@@ -37,6 +37,68 @@ describe("Wilma final prompt", () => {
 
     expect(content).toContain("Retki tiistaina.");
     expect(content).not.toContain("RAW MESSAGE BODY MUST NOT APPEAR");
+  });
+
+  test("includes school context and changes the final prompt hash with it", () => {
+    const data: WilmaStudentData = {
+      schedule: [],
+      exams: [],
+      homework: [],
+      news: [],
+      messages: [],
+    };
+    const now = new Date("2026-08-08T12:00:00+03:00");
+    const generation = {
+      provider: "openai" as const,
+      model: "gpt-5.6-luna",
+    };
+
+    const fifthGradeContent = buildUserContent(
+      {
+        id: "student",
+        name: "Oppilas",
+        school_context: { grade: "5", groups: ["5A"] },
+      },
+      data,
+      [],
+      [],
+      "",
+      now,
+    );
+    const sixthGradeContent = buildUserContent(
+      {
+        id: "student",
+        name: "Oppilas",
+        school_context: { grade: "6", groups: ["6A"] },
+      },
+      data,
+      [],
+      [],
+      "",
+      now,
+    );
+
+    expect(fifthGradeContent).toContain('"grade": "5"');
+    expect(fifthGradeContent).toContain('"5A"');
+    expect(
+      hashPromptData(buildSystemPrompt(), fifthGradeContent, generation),
+    ).not.toBe(
+      hashPromptData(buildSystemPrompt(), sixthGradeContent, generation),
+    );
+  });
+
+  test("defines conservative audience filtering in the system prompt", () => {
+    const systemPrompt = buildSystemPrompt();
+
+    expect(systemPrompt).toContain(
+      "yksiselitteisesti suunnattu toiselle vuosiluokalle tai ryhmälle",
+    );
+    expect(systemPrompt).toContain(
+      "Jos kohderyhmä ei käy lähteestä selvästi ilmi, säilytä sisältö",
+    );
+    expect(systemPrompt).toContain(
+      "Lukujärjestys, kokeet ja läksyt ovat jo lapsikohtaisia",
+    );
   });
 
   test("includes generation identity in change detection", () => {

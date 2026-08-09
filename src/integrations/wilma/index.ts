@@ -103,7 +103,7 @@ async function processStudent(
 
   // Summarize only new/changed messages; reuse cached summaries for the rest.
   const preprocessedMessages = await preprocessMessages(
-    student.id,
+    student,
     wilmaData.messages,
     llm,
   );
@@ -115,7 +115,7 @@ async function processStudent(
   // Build prompts and call LLM
   const systemPrompt = buildSystemPrompt();
   const userContent = buildUserContent(
-    student.name,
+    student,
     wilmaData,
     homeworkForDisplay,
     preprocessedMessages.messages,

@@ -33,7 +33,7 @@ cp .env.example .env
 cp config/config.example.yaml config/config.yaml
 
 # Edit .env: OPENAI_API_KEY, MQTT settings
-# Edit config/config.yaml: children's names and LLM provider/model
+# Edit config/config.yaml: children's names, school context, and LLM provider/model
 ```
 
 ### 2. Build Docker Image
@@ -165,6 +165,31 @@ Recent Wilma messages are summarized individually. Valid summaries are cached
 under `DATA_DIR/message_summary_cache`, so subsequent runs call the LLM only for
 new messages before generating the final calendar. If preprocessing fails, the
 raw message is used for that run and preprocessing is retried later.
+
+## Student School Context
+
+Add optional grade, group, and free-form details to each student so shared
+messages and news aimed explicitly at other children can be left out:
+
+```yaml
+integrations:
+  wilma:
+    students:
+      - id: child1
+        name: Child 1
+        school_context:
+          grade: "5"
+          groups:
+            - "5A"
+            - "A2 German"
+          notes: "Attends the afternoon club"
+```
+
+Grade and group names are strings so they can use the same terminology as the
+school. The filter removes explicit audience mismatches but retains school-wide
+and unclear notices to avoid hiding potentially important information. Updating
+the context automatically invalidates the affected LLM summaries and calendar;
+cache files do not need to be removed manually.
 
 ## Licenses & Disclaimer
 

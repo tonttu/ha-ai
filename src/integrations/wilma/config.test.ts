@@ -2,6 +2,61 @@ import { describe, expect, test } from "bun:test";
 import { loadWilmaConfig } from "./config";
 
 describe("Wilma configuration", () => {
+  test("accepts structured school context and keeps it optional", () => {
+    const config = loadWilmaConfig({
+      students: [
+        {
+          id: "child-one",
+          name: "Child One",
+          school_context: {
+            grade: " 5 ",
+            groups: [" 5A ", "A2-saksa"],
+            notes: " Iltapäiväkerho ",
+          },
+        },
+        { id: "child-two", name: "Child Two" },
+        {
+          id: "child-three",
+          name: "Child Three",
+          school_context: { grade: "3" },
+        },
+      ],
+    });
+
+    expect(config.students[0]?.school_context).toEqual({
+      grade: "5",
+      groups: ["5A", "A2-saksa"],
+      notes: "Iltapäiväkerho",
+    });
+    expect(config.students[1]?.school_context).toBeUndefined();
+    expect(config.students[2]?.school_context).toEqual({
+      grade: "3",
+      groups: [],
+    });
+  });
+
+  test("rejects empty school context values", () => {
+    expect(() =>
+      loadWilmaConfig({
+        students: [
+          { id: "child", name: "Child", school_context: { groups: [] } },
+        ],
+      }),
+    ).toThrow("Invalid Wilma configuration");
+
+    expect(() =>
+      loadWilmaConfig({
+        students: [
+          {
+            id: "child",
+            name: "Child",
+            school_context: { grade: "   " },
+          },
+        ],
+      }),
+    ).toThrow("Invalid Wilma configuration");
+  });
+
   test("accepts a complete active-model pricing override", () => {
     const config = loadWilmaConfig({
       students: [{ id: "child", name: "Child" }],

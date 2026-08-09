@@ -2,10 +2,27 @@
 
 import { z } from "zod";
 
+const NonEmptyStringSchema = z.string().trim().min(1);
+
+/** Optional school details used to filter shared messages and news. */
+export const StudentSchoolContextSchema = z
+  .object({
+    grade: NonEmptyStringSchema.optional(),
+    groups: z.array(NonEmptyStringSchema).default([]),
+    notes: NonEmptyStringSchema.optional(),
+  })
+  .refine(
+    (context) =>
+      Boolean(context.grade || context.groups.length > 0 || context.notes),
+    { message: "School context must define a grade, group, or notes" },
+  );
+export type StudentSchoolContext = z.infer<typeof StudentSchoolContextSchema>;
+
 /** Student configuration from config.yaml */
 export const StudentConfigSchema = z.object({
   id: z.string(), // 'child1' | 'child2'
   name: z.string(), // 'Child 1' | 'Child 2'
+  school_context: StudentSchoolContextSchema.optional(),
 });
 export type StudentConfig = z.infer<typeof StudentConfigSchema>;
 
