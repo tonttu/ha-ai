@@ -2,7 +2,34 @@
 
 import { z } from "zod";
 
-const NonEmptyStringSchema = z.string().trim().min(1);
+const NonEmptyStringSchema = z.string().trim().min(1).max(500);
+const StudentIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .regex(
+    /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/,
+    "Student id must contain only lowercase letters, digits, underscores, or hyphens",
+  );
+
+const MqttTopicPrefixSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine(
+    (value) =>
+      !value.startsWith("/") &&
+      !value.endsWith("/") &&
+      !value.includes("//") &&
+      !/[+#]/.test(value) &&
+      [...value].every((character) => {
+        const codePoint = character.codePointAt(0) ?? 0;
+        return codePoint >= 32 && codePoint !== 127;
+      }),
+    "MQTT topic prefix must not contain wildcards, control characters, or empty segments",
+  );
 
 /** Optional school details used to filter shared messages and news. */
 export const StudentSchoolContextSchema = z
@@ -11,6 +38,7 @@ export const StudentSchoolContextSchema = z
     groups: z.array(NonEmptyStringSchema).default([]),
     notes: NonEmptyStringSchema.optional(),
   })
+  .strict()
   .refine(
     (context) =>
       Boolean(context.grade || context.groups.length > 0 || context.notes),
@@ -19,57 +47,88 @@ export const StudentSchoolContextSchema = z
 export type StudentSchoolContext = z.infer<typeof StudentSchoolContextSchema>;
 
 /** Student configuration from config.yaml */
-export const StudentConfigSchema = z.object({
-  id: z.string(), // 'child1' | 'child2'
-  name: z.string(), // 'Child 1' | 'Child 2'
-  school_context: StudentSchoolContextSchema.optional(),
-});
+export const StudentConfigSchema = z
+  .object({
+    id: StudentIdSchema,
+    name: NonEmptyStringSchema,
+    /** Wilma student number or name; defaults to id for backwards compatibility. */
+    wilma_student: NonEmptyStringSchema.optional(),
+    school_context: StudentSchoolContextSchema.optional(),
+  })
+  .strict();
 export type StudentConfig = z.infer<typeof StudentConfigSchema>;
 
 const NonnegativeFiniteNumberSchema = z.number().finite().nonnegative();
 const PositiveFiniteNumberSchema = z.number().finite().positive();
 
-const LlmPricingConfigSchema = z.object({
-  input_per_million_usd: NonnegativeFiniteNumberSchema,
-  output_per_million_usd: NonnegativeFiniteNumberSchema,
-  cached_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
-  cache_write_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
-  long_context: z
-    .object({
-      threshold_tokens: z.number().int().positive(),
-      input_multiplier: PositiveFiniteNumberSchema,
-      output_multiplier: PositiveFiniteNumberSchema,
-    })
-    .optional(),
-});
+const LlmPricingConfigSchema = z
+  .object({
+    input_per_million_usd: NonnegativeFiniteNumberSchema,
+    output_per_million_usd: NonnegativeFiniteNumberSchema,
+    cached_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
+    cache_write_input_per_million_usd: NonnegativeFiniteNumberSchema.optional(),
+    long_context: z
+      .object({
+        threshold_tokens: z.number().int().positive(),
+        input_multiplier: PositiveFiniteNumberSchema,
+        output_multiplier: PositiveFiniteNumberSchema,
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
 
 /** Wilma integration configuration */
-export const WilmaConfigSchema = z.object({
-  students: z
-    .array(StudentConfigSchema)
-    .min(1, "At least one student must be defined"),
-  llm: z
-    .object({
-      provider: z.enum(["openai", "gemini"]).optional(),
-      model: z.string().optional(), // Override global LLM model
-      pricing: LlmPricingConfigSchema.optional(),
-    })
-    .default({}),
-  mqtt: z
-    .object({
-      topic_prefix: z.string().default("ha-ai/wilma"),
-      discovery_prefix: z.string().default("homeassistant"),
-    })
-    .default({
-      topic_prefix: "ha-ai/wilma",
-      discovery_prefix: "homeassistant",
-    }),
-  behavior: z
-    .object({
-      skip_if_unchanged: z.boolean().default(true),
-    })
-    .default({ skip_if_unchanged: true }),
-});
+export const WilmaConfigSchema = z
+  .object({
+    students: z
+      .array(StudentConfigSchema)
+      .min(1, "At least one student must be defined")
+      .superRefine((students, ctx) => {
+        const seen = new Set<string>();
+        for (const [index, student] of students.entries()) {
+          if (seen.has(student.id)) {
+            ctx.addIssue({
+              code: "custom",
+              message: `Duplicate student id: ${student.id}`,
+              path: [index, "id"],
+            });
+          }
+          seen.add(student.id);
+        }
+      }),
+    llm: z
+      .object({
+        provider: z.enum(["openai", "gemini"]).optional(),
+        model: NonEmptyStringSchema.optional(),
+        pricing: LlmPricingConfigSchema.optional(),
+      })
+      .strict()
+      .default({}),
+    mqtt: z
+      .object({
+        topic_prefix: MqttTopicPrefixSchema.default("ha-ai/wilma"),
+        discovery_prefix: MqttTopicPrefixSchema.default("homeassistant"),
+      })
+      .strict()
+      .default({
+        topic_prefix: "ha-ai/wilma",
+        discovery_prefix: "homeassistant",
+      }),
+    behavior: z
+      .object({
+        skip_if_unchanged: z.boolean().default(true),
+        debug_output: z.boolean().default(false),
+        cache_retention_days: z.number().int().min(1).max(3650).default(120),
+      })
+      .strict()
+      .default({
+        skip_if_unchanged: true,
+        debug_output: false,
+        cache_retention_days: 120,
+      }),
+  })
+  .strict();
 export type WilmaConfig = z.infer<typeof WilmaConfigSchema>;
 
 // -- Wilma CLI output types --

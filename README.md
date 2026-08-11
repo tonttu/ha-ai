@@ -13,12 +13,13 @@ a condensed view for a kitchen wall display (e.g., Shelly Wall Display X2i).
 
 **What it does:**
 
-- Fetches schedules, exams, homework, messages, and news from Wilma
+- Fetches schedules, exams, homework, full messages, and full news articles from Wilma
 - Calculates homework deadlines based on the schedule
 - Incrementally summarizes new teacher messages and caches the compact results
 - Generates a concise calendar using OpenAI GPT-5.6 Luna by default
 - Can use Gemini instead through configuration
 - Publishes the result to Home Assistant as Markdown cards via MQTT
+- Keeps the last known good output when any Wilma source or LLM response is incomplete
 
 ## Installation
 
@@ -34,6 +35,8 @@ cp config/config.example.yaml config/config.yaml
 
 # Edit .env: OPENAI_API_KEY, MQTT settings
 # Edit config/config.yaml: children's names, school context, and LLM provider/model
+chmod 600 .env config/config.yaml
+chmod 700 config data 2>/dev/null || true
 ```
 
 ### 2. Build Docker Image
@@ -46,7 +49,7 @@ docker compose build
 
 ```bash
 # Run interactive login
-docker compose run --rm -it ha-ai sh -c "bunx --bun wilmai"
+docker compose run --rm -it ha-ai bunx --bun @wilm-ai/wilma-cli@1.6.0
 
 # Select tenant, enter username/password
 # Credentials are saved to a Docker named volume (wilmai-config)
@@ -86,11 +89,11 @@ bun install
 # Run Wilma integration
 bun run src/integrations/wilma/index.ts
 
-# Type-check
-bun run typecheck
+# Format, lint, type-check, and test
+bun run check
 
-# Tests
-bun test
+# Dependency vulnerability audit
+bun audit
 ```
 
 ## Environment Variables
@@ -99,11 +102,13 @@ bun test
 | ---------------- | ------------------------- | ------------------------------------------- |
 | `OPENAI_API_KEY` | When provider is `openai` | OpenAI API key                              |
 | `GEMINI_API_KEY` | When provider is `gemini` | Google Gemini API key                       |
-| `MQTT_HOST`      | ✅                        | MQTT broker address                         |
+| `MQTT_HOST`      |                           | MQTT broker address (default: localhost)    |
 | `MQTT_PORT`      |                           | MQTT port (default: 1883)                   |
-| `MQTT_USERNAME`  | ✅                        | MQTT username                               |
-| `MQTT_PASSWORD`  | ✅                        | MQTT password                               |
+| `MQTT_USERNAME`  | Broker-dependent          | MQTT username                               |
+| `MQTT_PASSWORD`  | Broker-dependent          | MQTT password                               |
 | `DATA_DIR`       |                           | Data directory path (default: ./data/wilma) |
+| `CONFIG_PATH`    |                           | Explicit YAML configuration path            |
+| `WILMA_FETCH_TIMEOUT_MS` |                  | Per-student hard timeout (default: 120000)  |
 
 ## LLM Configuration
 
@@ -166,6 +171,13 @@ under `DATA_DIR/message_summary_cache`, so subsequent runs call the LLM only for
 new messages before generating the final calendar. If preprocessing fails, the
 raw message is used for that run and preprocessing is retried later.
 
+The application sends message, news, exam, and school-context data to the
+configured LLM provider. Runtime data and caches contain children's school data;
+the application writes them with owner-only permissions and prunes source and
+summary cache files according to `behavior.cache_retention_days` (120 by
+default). Full prompt/response debug files are disabled by default and can be
+enabled explicitly with `behavior.debug_output: true`.
+
 ## Student School Context
 
 Add optional grade, group, and free-form details to each student so shared
@@ -177,6 +189,7 @@ integrations:
     students:
       - id: child1
         name: Child 1
+        wilma_student: "12345" # Wilma student number or unique name
         school_context:
           grade: "5"
           groups:
@@ -191,6 +204,23 @@ and unclear notices to avoid hiding potentially important information. Updating
 the context automatically invalidates the affected LLM summaries and calendar;
 cache files do not need to be removed manually.
 
+Student `id` values are stable local identifiers used in filenames, MQTT topics,
+and Home Assistant entity IDs. They must contain lowercase letters, digits,
+underscores, or hyphens and must be unique. Use `wilma_student` when the Wilma
+student number/name differs from that local ID.
+
+## Operational behavior
+
+Each student is fetched in an isolated process with a hard timeout. A run keeps
+processing other students after an error, then exits non-zero if any student
+failed so cron and monitoring systems can detect degraded runs. Overlapping runs
+are rejected by a lock in `DATA_DIR`. Removed students have their retained MQTT
+discovery/state topics and local generated files/caches cleared on the next
+successful broker connection.
+
+Run all local checks with `bun run check`; CI also runs `bun audit`.
+
 ## Licenses & Disclaimer
 
-This project uses the [wilm.ai](https://wilm.ai/) CLI tool to fetch Wilma data.
+This project uses the [wilm.ai](https://wilm.ai/) client library to fetch Wilma
+data and its CLI for the one-time interactive login.

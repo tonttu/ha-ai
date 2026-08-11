@@ -91,4 +91,38 @@ describe("Wilma configuration", () => {
       }),
     ).toThrow("Invalid Wilma configuration");
   });
+
+  test("rejects unsafe, empty, and duplicate student identities", () => {
+    for (const id of ["../../escape", "Child One", "child/one", ""]) {
+      expect(() =>
+        loadWilmaConfig({ students: [{ id, name: "Child" }] }),
+      ).toThrow("Invalid Wilma configuration");
+    }
+
+    expect(() =>
+      loadWilmaConfig({
+        students: [
+          { id: "child", name: "One" },
+          { id: "child", name: "Two" },
+        ],
+      }),
+    ).toThrow("Duplicate student id");
+    expect(() =>
+      loadWilmaConfig({ students: [{ id: "child", name: "   " }] }),
+    ).toThrow("Invalid Wilma configuration");
+  });
+
+  test("rejects MQTT wildcards and unknown configuration keys", () => {
+    expect(() =>
+      loadWilmaConfig({
+        students: [{ id: "child", name: "Child" }],
+        mqtt: { topic_prefix: "ha-ai/+", discovery_prefix: "homeassistant" },
+      }),
+    ).toThrow("Invalid Wilma configuration");
+    expect(() =>
+      loadWilmaConfig({
+        students: [{ id: "child", name: "Child", typo: true }],
+      }),
+    ).toThrow("Invalid Wilma configuration");
+  });
 });

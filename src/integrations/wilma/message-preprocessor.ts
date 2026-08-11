@@ -1,6 +1,12 @@
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { z } from "zod";
+import {
+  ensurePrivateDirectory,
+  pruneOldFiles,
+  readPrivateFile,
+  resolveBelow,
+  writePrivateFile,
+} from "../../lib/private-files";
 import type { LlmClient } from "../../lib/types";
 import type {
   PreparedWilmaMessage,
@@ -19,6 +25,7 @@ const MessageSummarySchema = z
     relevant: z.boolean(),
     summary: z.string(),
   })
+  .strict()
   .superRefine((value, ctx) => {
     if (value.relevant && !value.summary.trim()) {
       ctx.addIssue({
@@ -57,6 +64,8 @@ export interface MessagePreprocessingResult {
 export interface MessagePreprocessingOptions {
   cacheRoot?: string;
   concurrency?: number;
+  retentionDays?: number;
+  cacheEnabled?: boolean;
 }
 
 interface PreparedResult {
@@ -80,14 +89,24 @@ export async function preprocessMessages(
 ): Promise<MessagePreprocessingResult> {
   const dataDir = process.env.DATA_DIR || "./data/wilma";
   const cacheRoot = options.cacheRoot || join(dataDir, "message_summary_cache");
+  const cacheEnabled = options.cacheEnabled ?? true;
+  if (cacheEnabled) await ensurePrivateDirectory(cacheRoot);
   const concurrency = Math.max(
     1,
     Math.min(options.concurrency || DEFAULT_CONCURRENCY, messages.length || 1),
   );
 
   const prepared = await mapWithConcurrency(messages, concurrency, (message) =>
-    preprocessMessage(student, message, llm, cacheRoot),
+    preprocessMessage(student, message, llm, cacheRoot, cacheEnabled),
   );
+
+  if (cacheEnabled && options.retentionDays) {
+    await pruneOldFiles(cacheRoot, options.retentionDays).catch((error) => {
+      console.warn("Failed to prune message summary cache", {
+        error: String(error),
+      });
+    });
+  }
 
   const stats: MessagePreprocessingStats = {
     cacheHits: 0,
@@ -116,6 +135,7 @@ async function preprocessMessage(
   message: WilmaMessageForLlm,
   llm: LlmClient,
   cacheRoot: string,
+  cacheEnabled: boolean,
 ): Promise<PreparedResult> {
   const systemPrompt = buildMessageSummarySystemPrompt();
   const userContent = JSON.stringify({
@@ -140,11 +160,9 @@ async function preprocessMessage(
     userContent,
   });
 
-  const cached = await readCachedSummary(
-    cacheRoot,
-    student.id,
-    message.wilmaId,
-  );
+  const cached = cacheEnabled
+    ? await readCachedSummary(cacheRoot, student.id, message.wilmaId)
+    : null;
   if (cached?.fingerprint === fingerprint) {
     return summaryToPreparedMessage(message, cached, true);
   }
@@ -187,19 +205,21 @@ async function preprocessMessage(
     summary: summary.summary.trim(),
   };
 
-  try {
-    await writeCachedSummary(
-      cacheRoot,
-      student.id,
-      message.wilmaId,
-      cacheEntry,
-    );
-  } catch (err) {
-    console.warn("Failed to cache preprocessed message", {
-      student: student.id,
-      wilmaId: message.wilmaId,
-      error: String(err),
-    });
+  if (cacheEnabled) {
+    try {
+      await writeCachedSummary(
+        cacheRoot,
+        student.id,
+        message.wilmaId,
+        cacheEntry,
+      );
+    } catch (err) {
+      console.warn("Failed to cache preprocessed message", {
+        student: student.id,
+        wilmaId: message.wilmaId,
+        error: String(err),
+      });
+    }
   }
 
   return summaryToPreparedMessage(message, cacheEntry, false);
@@ -270,7 +290,7 @@ Jos viestissä ei ole mitään koulukalenteriin tai kodin muistilistaan kuuluvaa
 function parseMessageSummary(response: string): MessageSummary {
   const trimmed = response.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  const json = fenced ? fenced[1] : trimmed;
+  const json = fenced?.[1] ?? trimmed;
   return MessageSummarySchema.parse(JSON.parse(json));
 }
 
@@ -279,13 +299,17 @@ async function readCachedSummary(
   studentId: string,
   wilmaId: number,
 ): Promise<CachedMessageSummary | null> {
-  const file = Bun.file(join(cacheRoot, studentId, `${wilmaId}.json`));
-  if (!(await file.exists())) return null;
-
   try {
-    return CachedMessageSummarySchema.parse(JSON.parse(await file.text()));
-  } catch {
-    return null;
+    const path = resolveBelow(cacheRoot, studentId, `${wilmaId}.json`);
+    await ensurePrivateDirectory(dirname(path));
+    return CachedMessageSummarySchema.parse(
+      JSON.parse(await readPrivateFile(path)),
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (error instanceof SyntaxError || error instanceof z.ZodError)
+      return null;
+    throw error;
   }
 }
 
@@ -295,10 +319,8 @@ async function writeCachedSummary(
   wilmaId: number,
   summary: CachedMessageSummary,
 ): Promise<void> {
-  const dir = join(cacheRoot, studentId);
-  await mkdir(dir, { recursive: true });
-  await Bun.write(
-    join(dir, `${wilmaId}.json`),
+  await writePrivateFile(
+    resolveBelow(cacheRoot, studentId, `${wilmaId}.json`),
     JSON.stringify(summary, null, 2),
   );
 }
@@ -321,7 +343,8 @@ async function mapWithConcurrency<T, R>(
     while (nextIndex < items.length) {
       const index = nextIndex;
       nextIndex += 1;
-      results[index] = await mapper(items[index]);
+      const item = items[index];
+      if (item !== undefined) results[index] = await mapper(item);
     }
   }
 

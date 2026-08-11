@@ -264,4 +264,17 @@ describe("Wilma message preprocessing", () => {
     expect(result.stats.rawFallbacks).toBe(1);
     expect(result.messages[0]?.preprocessed).toBe(false);
   });
+
+  test("does not persist summaries when caching is disabled", async () => {
+    const llm = new FakeLlmClient("openai", "gpt-5.6-luna", [
+      '{"relevant":true,"summary":"First"}',
+      '{"relevant":true,"summary":"Second"}',
+    ]);
+    const options = { cacheRoot, cacheEnabled: false };
+
+    await preprocessMessages(makeStudent(), [makeMessage()], llm, options);
+    await preprocessMessages(makeStudent(), [makeMessage()], llm, options);
+
+    expect(llm.calls).toHaveLength(2);
+  });
 });

@@ -2,6 +2,8 @@
 // Loads YAML config file + environment variables
 
 import { parse as parseYaml } from "yaml";
+import { resolve } from "node:path";
+import { z } from "zod";
 import { loadWilmaConfig } from "../integrations/wilma/config";
 import type {
   AppConfig,
@@ -11,27 +13,42 @@ import type {
   MqttConfig,
 } from "./types";
 
-const CONFIG_PATHS = ["./config/config.yaml", "./config/config.yml"];
+const PROJECT_ROOT = resolve(import.meta.dir, "../..");
+const DEFAULT_CONFIG_PATHS = [
+  resolve(PROJECT_ROOT, "config/config.yaml"),
+  resolve(PROJECT_ROOT, "config/config.yml"),
+];
+
+const AppYamlConfigSchema = z
+  .object({
+    integrations: z
+      .object({
+        wilma: z.unknown(),
+      })
+      .strict(),
+  })
+  .strict();
+
+const MqttConfigSchema = z.object({
+  host: z.string().trim().min(1),
+  port: z.coerce.number().int().min(1).max(65_535),
+  username: z.string(),
+  password: z.string(),
+});
 
 /** Load and merge YAML config with environment variables */
 export async function loadConfig(): Promise<AppConfig> {
   // Load YAML config
   const yamlConfig = await loadYamlConfig();
 
-  const integrations = (yamlConfig?.integrations ?? {}) as Record<
-    string,
-    unknown
-  >;
+  const integrations = yamlConfig?.integrations as
+    | { wilma?: unknown }
+    | undefined;
 
   // Environment variables (MQTT optional for --dry-run)
-  const mqtt: MqttConfig = {
-    host: process.env.MQTT_HOST || "localhost",
-    port: parseInt(process.env.MQTT_PORT || "1883", 10),
-    username: process.env.MQTT_USERNAME || "",
-    password: process.env.MQTT_PASSWORD || "",
-  };
+  const mqtt = loadMqttConfig(process.env);
 
-  const wilmaConfig = loadWilmaConfig(integrations.wilma);
+  const wilmaConfig = loadWilmaConfig(integrations?.wilma);
 
   const llmSelection = resolveLlmSelection(wilmaConfig.llm);
   const llm: LlmConfig = {
@@ -49,6 +66,22 @@ export async function loadConfig(): Promise<AppConfig> {
   };
 
   return config;
+}
+
+/** Parse MQTT environment variables and reject invalid network settings. */
+export function loadMqttConfig(
+  env: Record<string, string | undefined>,
+): MqttConfig {
+  const parsed = MqttConfigSchema.safeParse({
+    host: env.MQTT_HOST ?? "localhost",
+    port: env.MQTT_PORT ?? "1883",
+    username: env.MQTT_USERNAME ?? "",
+    password: env.MQTT_PASSWORD ?? "",
+  });
+  if (!parsed.success) {
+    throw new Error(`Invalid MQTT configuration: ${parsed.error.message}`);
+  }
+  return parsed.data;
 }
 
 interface LlmSelectionInput {
@@ -121,18 +154,21 @@ export function apiKeyEnvName(provider: LlmProvider): string {
 }
 
 /** Load YAML config file if it exists */
-async function loadYamlConfig(): Promise<Record<string, unknown> | null> {
-  for (const configPath of CONFIG_PATHS) {
+export async function loadYamlConfig(
+  configPaths: string[] = process.env.CONFIG_PATH
+    ? [process.env.CONFIG_PATH]
+    : DEFAULT_CONFIG_PATHS,
+): Promise<Record<string, unknown> | null> {
+  for (const configPath of configPaths) {
     const file = Bun.file(configPath);
     if (await file.exists()) {
       try {
         const content = await file.text();
-        const parsed = parseYaml(content) as Record<string, unknown>;
-        return parsed;
+        const raw = parseYaml(content) as unknown;
+        return AppYamlConfigSchema.parse(raw);
       } catch (err) {
-        console.warn("Failed to parse YAML config", {
-          path: configPath,
-          error: String(err),
+        throw new Error(`Invalid YAML configuration at ${configPath}`, {
+          cause: err,
         });
       }
     }

@@ -16,12 +16,20 @@ export interface MqttDiscoveryDevice {
   model?: string;
 }
 
+export interface MqttDiscoveryOrigin {
+  name: string;
+  sw_version: string;
+  support_url: string;
+}
+
 export interface MqttDiscoveryPayload {
   name: string;
   unique_id: string;
+  default_entity_id: string;
   state_topic: string;
   json_attributes_topic: string;
   device: MqttDiscoveryDevice;
+  origin: MqttDiscoveryOrigin;
   icon?: string;
 }
 

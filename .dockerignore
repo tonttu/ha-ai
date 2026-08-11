@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+!docker-entrypoint.sh
+config/config.yaml
+config/config.yml
+data
+node_modules
+dist
+coverage
+*.log
+.DS_Store

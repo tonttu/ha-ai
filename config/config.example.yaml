@@ -6,6 +6,8 @@ integrations:
     students:
       - id: child1
         name: Child 1
+        # Wilma student number or a unique name. Defaults to id when omitted.
+        wilma_student: "12345"
         school_context:
           grade: "5"
           groups:
@@ -15,6 +17,7 @@ integrations:
           notes: "Attends the afternoon club"
       - id: child2
         name: Child 2
+        wilma_student: "67890"
         school_context:
           grade: "3"
           groups:
@@ -43,3 +46,5 @@ integrations:
 
     behavior:
       skip_if_unchanged: true # Skip final LLM call if prepared data hasn't changed
+      debug_output: false # Debug prompts contain sensitive school data
+      cache_retention_days: 120

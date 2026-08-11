@@ -6,21 +6,31 @@
   "scripts": {
     "format": "biome format --write src",
     "format:check": "biome format src",
+    "lint": "biome lint src",
     "wilma": "bun run src/integrations/wilma/index.ts",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "test:coverage": "bun test --coverage",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test:coverage"
   },
   "dependencies": {
-    "@google/genai": "^1.0.0",
-    "@wilm-ai/wilma-cli": "^1.4.2",
-    "mqtt": "^5.0.0",
+    "@google/genai": "^1.52.0",
+    "@wilm-ai/wilma-client": "^1.5.0",
+    "mqtt": "^5.15.2",
     "openai": "^7.4.0",
-    "yaml": "^2.7.0",
-    "zod": "^4.3.6"
+    "yaml": "^2.9.0",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.13",
     "@types/bun": "latest",
-    "typescript": "^5.8.0"
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@protobufjs/utf8": "1.1.2",
+    "ip-address": "10.5.0",
+    "protobufjs": "7.6.5",
+    "undici": "7.29.0",
+    "ws": "8.21.3"
   }
 }

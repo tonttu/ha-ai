@@ -6,6 +6,12 @@ import type {
   WilmaHomeworkEntry,
   WilmaScheduleEntry,
 } from "./types";
+import {
+  helsinkiDateAtOffset,
+  helsinkiHour,
+  shortFinnishWeekday,
+  toHelsinkiIsoDate,
+} from "./time";
 
 /**
  * Calculate homework deadlines based on the schedule.
@@ -18,8 +24,8 @@ export function calculateDeadlines(
   schedule: WilmaScheduleEntry[],
   today: Date,
 ): HomeworkWithDeadline[] {
-  const todayStr = formatDate(today);
-  const tomorrowStr = formatDate(addDays(today, 1));
+  const todayStr = toHelsinkiIsoDate(today);
+  const tomorrowStr = helsinkiDateAtOffset(today, 1);
 
   // Build maps for dates and full names
   const subjectDates = buildSubjectDateMap(schedule);
@@ -36,7 +42,7 @@ export function calculateDeadlines(
     const isOverdue = deadlineStr !== null && deadlineStr < todayStr;
 
     // Cutoff logic: After 10:00 AM, today's homework is no longer relevant for the display
-    const currentHour = today.getHours();
+    const currentHour = helsinkiHour(today);
     const isToday = isTodayBase && currentHour < 10;
 
     return {
@@ -44,7 +50,7 @@ export function calculateDeadlines(
       description: hw.homework,
       deadline: deadlineStr,
       deadlineWeekday: deadlineStr
-        ? formatDateToWeekday(deadlineStr)
+        ? shortFinnishWeekday(deadlineStr)
         : undefined,
       isToday,
       isTomorrow,
@@ -191,28 +197,6 @@ function normalizeSubjectCode(code: string): string {
   // Extract only letters from the beginning: "hi6k" -> "hi", "ma.a" -> "ma", "rub1.a" -> "rub"
   const match = code.toLowerCase().match(/^[a-zåäö]+/);
   return match ? match[0] : code.toLowerCase();
-}
-
-/** Format a Date to 'YYYY-MM-DD' string in Finnish timezone */
-function formatDate(date: Date): string {
-  return date.toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
-}
-
-/** Format YYYY-MM-DD to Finnish short weekday: 'ma', 'ti', etc. */
-function formatDateToWeekday(dateStr: string): string {
-  const date = new Date(dateStr);
-  return date
-    .toLocaleDateString("fi-FI", { weekday: "short" })
-    .replace(".", "")
-    .substring(0, 2)
-    .toLowerCase();
-}
-
-/** Add days to a Date */
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
 }
 
 /** Clean subject name for display: "Ruotsi (B1-oppimäärä)" -> "Ruotsi" */

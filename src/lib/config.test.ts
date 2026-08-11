@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   apiKeyEnvName,
+  loadYamlConfig,
+  loadMqttConfig,
   normalizeLlmPricing,
   resolveLlmSelection,
 } from "./config";
@@ -58,5 +63,40 @@ describe("LLM configuration", () => {
         outputMultiplier: 1.5,
       },
     });
+  });
+
+  test("validates the MQTT port instead of partially parsing it", () => {
+    expect(loadMqttConfig({ MQTT_PORT: "8883" }).port).toBe(8883);
+    expect(() => loadMqttConfig({ MQTT_PORT: "1883oops" })).toThrow(
+      "Invalid MQTT configuration",
+    );
+    expect(() => loadMqttConfig({ MQTT_PORT: "70000" })).toThrow(
+      "Invalid MQTT configuration",
+    );
+    expect(() => loadMqttConfig({ MQTT_HOST: "   " })).toThrow(
+      "Invalid MQTT configuration",
+    );
+  });
+
+  test("fails on a present invalid YAML file instead of hiding the error", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ha-ai-config-"));
+    const path = join(root, "config.yaml");
+    try {
+      await writeFile(path, "integrations: [invalid", "utf8");
+      await expect(loadYamlConfig([path])).rejects.toThrow(
+        "Invalid YAML configuration",
+      );
+
+      await writeFile(
+        path,
+        "integrations:\n  wilma: {}\nunknown_top_level: true\n",
+        "utf8",
+      );
+      await expect(loadYamlConfig([path])).rejects.toThrow(
+        "Invalid YAML configuration",
+      );
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

@@ -1,313 +1,201 @@
-// Wilma CLI fetcher. Calls the wilma-cli tool and returns parsed JSON data.
-// Messages are fetched individually (list -> read) and cached locally.
+import type { Subprocess } from "bun";
+import { z } from "zod";
+import type { StudentConfig, WilmaStudentData } from "./types";
 
-import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import type {
-  WilmaMessageEntry,
-  WilmaMessageForLlm,
-  WilmaScheduleEntry,
-  WilmaStudentData,
-} from "./types";
+const DEFAULT_FETCH_TIMEOUT_MS = 120_000;
+const NonEmptyStringSchema = z.string().trim().min(1);
+const IsoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const parsed = new Date(`${value}T00:00:00Z`);
+    return (
+      !Number.isNaN(parsed.getTime()) &&
+      parsed.toISOString().slice(0, 10) === value
+    );
+  }, "Invalid calendar date");
 
-const WILMA_CLI = process.env.WILMA_CLI_PATH || "bunx --bun wilmai";
-const DATA_DIR = process.env.DATA_DIR || "./data/wilma";
-const MESSAGE_CACHE_DIR = join(DATA_DIR, "message_cache");
+const WilmaScheduleEntrySchema = z.object({
+  date: IsoDateSchema,
+  dayOfWeek: z.number().int(),
+  start: NonEmptyStringSchema,
+  end: NonEmptyStringSchema,
+  subject: NonEmptyStringSchema,
+  subjectCode: z.string(),
+  teacher: z.string(),
+  teacherCode: z.string(),
+  groupId: z.number().int().nonnegative(),
+});
 
-/** How many days back to fetch messages (older ones are ignored) */
-const MESSAGE_MAX_AGE_DAYS = 21;
+const WilmaExamEntrySchema = z.object({
+  examId: z.number().int().positive(),
+  date: IsoDateSchema,
+  name: NonEmptyStringSchema,
+  subject: NonEmptyStringSchema,
+  subjectCode: z.string(),
+  topic: z.string().nullable(),
+  teacher: z.string(),
+  teacherCode: z.string(),
+});
 
-// -- CLI execution --
+const WilmaHomeworkEntrySchema = z.object({
+  date: IsoDateSchema,
+  subject: NonEmptyStringSchema,
+  subjectCode: z.string(),
+  homework: NonEmptyStringSchema,
+  teacher: z.string(),
+  teacherCode: z.string(),
+});
 
-/** Format a Date to 'YYYY-MM-DD' string in Finnish timezone */
-function formatDate(date: Date): string {
-  return date.toLocaleDateString("sv-SE", { timeZone: "Europe/Helsinki" });
+const WilmaMessageSchema = z.object({
+  wilmaId: z.number().int().positive(),
+  subject: NonEmptyStringSchema,
+  sentAt: z.string().datetime(),
+  senderName: z.string().nullable().optional(),
+  content: z.string().nullable().optional(),
+});
+
+const WilmaNewsSchema = z.object({
+  wilmaId: z.number().int().positive(),
+  title: NonEmptyStringSchema,
+  subtitle: z.string().nullable().optional(),
+  author: z.string().nullable().optional(),
+  published: z.string().datetime().nullable().optional(),
+  content: z.string().nullable().optional(),
+  fetchedAt: z.string().datetime(),
+});
+
+const WilmaStudentDataSchema = z.object({
+  schedule: z.array(WilmaScheduleEntrySchema),
+  exams: z.array(WilmaExamEntrySchema),
+  homework: z.array(WilmaHomeworkEntrySchema),
+  messages: z.array(WilmaMessageSchema),
+  news: z.array(WilmaNewsSchema),
+});
+
+const WorkerResultSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: WilmaStudentDataSchema }),
+  z.object({
+    ok: z.literal(false),
+    data: WilmaStudentDataSchema,
+    issues: z.array(
+      z.object({
+        source: z.string(),
+        error: z.string(),
+      }),
+    ),
+  }),
+]);
+
+export interface WilmaFetchIssue {
+  source: string;
+  error: string;
 }
 
-/** Add days to a Date */
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
+export class WilmaFetchError extends Error {
+  constructor(
+    readonly issues: WilmaFetchIssue[],
+    readonly partialData?: WilmaStudentData,
+  ) {
+    super(
+      `Wilma fetch was incomplete: ${issues
+        .map((issue) => `${issue.source}: ${issue.error}`)
+        .join("; ")}`,
+    );
+    this.name = "WilmaFetchError";
+  }
 }
 
-/** Run a wilma CLI command and return parsed JSON output */
-async function runWilmaCommand(args: string[]): Promise<unknown> {
-  const cliParts = WILMA_CLI.split(" ");
-  const fullArgs = [...cliParts, ...args, "--json"];
+function fetchTimeoutMs(): number {
+  const value = Number(process.env.WILMA_FETCH_TIMEOUT_MS);
+  return Number.isInteger(value) && value >= 1_000
+    ? value
+    : DEFAULT_FETCH_TIMEOUT_MS;
+}
 
-  const proc = Bun.spawn(fullArgs, {
+/**
+ * Fetch one student's complete data in an isolated worker. The isolation gives
+ * us a hard timeout even though the upstream Wilma client has no AbortSignal.
+ */
+export async function fetchStudentData(
+  student: StudentConfig,
+  cacheRetentionDays: number,
+  dryRun = false,
+): Promise<WilmaStudentData> {
+  const workerPath = new URL("./wilma-worker.ts", import.meta.url).pathname;
+  const command = [
+    process.execPath,
+    "run",
+    workerPath,
+    "--student-id",
+    student.id,
+    "--wilma-student",
+    student.wilma_student ?? student.id,
+    "--retention-days",
+    String(cacheRetentionDays),
+  ];
+  if (dryRun) command.push("--no-cache");
+
+  const proc = Bun.spawn(command, {
     stdout: "pipe",
     stderr: "pipe",
     env: { ...process.env },
   });
+  const stdoutPromise = new Response(proc.stdout).text();
+  const stderrPromise = new Response(proc.stderr).text();
+  const timeout = fetchTimeoutMs();
 
-  const exitCode = await proc.exited;
-
-  if (exitCode !== 0) {
-    const stderr = (await new Response(proc.stderr).text()).trim();
-    console.error("wilma CLI failed", {
-      args,
-      exitCode,
-      stderr,
-    });
-    throw new Error(`wilma CLI error (exit ${exitCode}): ${stderr}`);
-  }
-
-  const stdout = (await new Response(proc.stdout).text()).trim();
-  if (!stdout) {
-    console.warn("wilma CLI returned empty output", { args });
-    return [];
-  }
-
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return JSON.parse(stdout);
-  } catch (err) {
-    console.error("Failed to parse wilma CLI JSON output", {
-      args,
-      stdout: stdout.substring(0, 200),
-      error: String(err),
-    });
-    throw new Error(`Failed to parse wilma CLI output: ${err}`);
+    const exitCode = await Promise.race([
+      proc.exited,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          terminate(proc);
+          reject(new Error(`Wilma fetch timed out after ${timeout} ms`));
+        }, timeout);
+      }),
+    ]);
+    const [stdout, stderr] = await Promise.all([stdoutPromise, stderrPromise]);
+
+    if (exitCode !== 0) {
+      throw new Error(
+        `Wilma worker exited with ${exitCode}: ${stderr.trim() || "no error output"}`,
+      );
+    }
+    if (stderr.trim()) {
+      console.warn("Wilma worker diagnostics", {
+        student: student.id,
+        stderr: stderr.trim(),
+      });
+    }
+
+    return parseWorkerResult(stdout);
+  } catch (error) {
+    terminate(proc);
+    await Promise.allSettled([proc.exited, stdoutPromise, stderrPromise]);
+    throw error;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
-// -- Message fetching with caching --
-
-/** Ensure message cache directory exists */
-async function ensureCacheDir(studentId: string): Promise<string> {
-  const dir = join(MESSAGE_CACHE_DIR, studentId);
-  await mkdir(dir, { recursive: true });
-  return dir;
+export function parseWorkerResult(stdout: string): WilmaStudentData {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(stdout);
+  } catch (error) {
+    throw new Error("Wilma worker returned invalid JSON", { cause: error });
+  }
+  const result = WorkerResultSchema.parse(raw);
+  if (!result.ok) throw new WilmaFetchError(result.issues, result.data);
+  return result.data;
 }
 
-/** Read a cached message, returns null if not cached */
-async function readCachedMessage(
-  studentId: string,
-  wilmaId: number,
-): Promise<WilmaMessageEntry | null> {
-  const filepath = join(MESSAGE_CACHE_DIR, studentId, `${wilmaId}.json`);
-  const file = Bun.file(filepath);
-
-  if (!(await file.exists())) return null;
-
+function terminate(proc: Subprocess): void {
   try {
-    const content = await file.text();
-    return JSON.parse(content) as WilmaMessageEntry;
+    proc.kill("SIGKILL");
   } catch {
-    return null;
+    // The process may have exited between the timer and this callback.
   }
-}
-
-/** Cache a message to disk */
-async function cacheMessage(
-  studentId: string,
-  message: WilmaMessageEntry,
-): Promise<void> {
-  const dir = await ensureCacheDir(studentId);
-  const filepath = join(dir, `${message.wilmaId}.json`);
-  await Bun.write(filepath, JSON.stringify(message, null, 2));
-}
-
-/** Check if a message is too old to be relevant */
-function isMessageTooOld(sentAt: string, maxAgeDays: number): boolean {
-  const sent = new Date(sentAt);
-  const cutoff = new Date();
-  cutoff.setDate(cutoff.getDate() - maxAgeDays);
-  return sent < cutoff;
-}
-
-/**
- * Fetch messages for a student:
- * 1. List all messages
- * 2. Filter out old ones
- * 3. Read each new message (or use cache)
- * 4. Return trimmed data for LLM
- */
-async function fetchMessages(studentId: string): Promise<WilmaMessageForLlm[]> {
-  // List messages
-  let messageList: WilmaMessageEntry[];
-  try {
-    const raw = await runWilmaCommand([
-      "messages",
-      "list",
-      "--student",
-      studentId,
-    ]);
-    messageList = Array.isArray(raw) ? raw : [];
-  } catch (err) {
-    console.warn("Failed to list messages", {
-      student: studentId,
-      error: String(err),
-    });
-    return [];
-  }
-
-  // Filter out old messages
-  const recentMessages = messageList.filter(
-    (m) => !isMessageTooOld(m.sentAt, MESSAGE_MAX_AGE_DAYS),
-  );
-
-  // Read each message (from cache or CLI)
-  const fullMessages: WilmaMessageForLlm[] = [];
-
-  for (const msg of recentMessages) {
-    // Try cache first
-    const cached = await readCachedMessage(studentId, msg.wilmaId);
-    if (cached) {
-      fullMessages.push({
-        wilmaId: cached.wilmaId,
-        subject: cached.subject,
-        sentAt: cached.sentAt,
-        senderName: cached.senderName,
-        content: cached.content,
-      });
-      continue;
-    }
-
-    // Fetch from Wilma
-    try {
-      const raw = await runWilmaCommand([
-        "messages",
-        "read",
-        String(msg.wilmaId),
-        "--student",
-        studentId,
-      ]);
-      const fullMsg = raw as WilmaMessageEntry;
-
-      // Cache for future runs
-      await cacheMessage(studentId, fullMsg);
-
-      fullMessages.push({
-        wilmaId: fullMsg.wilmaId,
-        subject: fullMsg.subject,
-        sentAt: fullMsg.sentAt,
-        senderName: fullMsg.senderName,
-        content: fullMsg.content,
-      });
-    } catch (err) {
-      console.error("Failed to read message", {
-        wilmaId: msg.wilmaId,
-        subject: msg.subject,
-        error: String(err),
-      });
-    }
-  }
-
-  return fullMessages;
-}
-
-// -- Main fetcher --
-
-/** Fetch all school data for a single student */
-export async function fetchStudentData(
-  studentId: string,
-): Promise<WilmaStudentData> {
-  const data: WilmaStudentData = {
-    schedule: [],
-    exams: [],
-    homework: [],
-    messages: [],
-    news: [],
-  };
-
-  // Fetch each data type sequentially to avoid CLI concurrent login issues
-  // Fetch a range of schedule days: 7 days in the past to 14 days in the future
-  // We do this day-by-day because wilma-cli --date only returns a single day.
-  try {
-    const now = new Date();
-    const allLessons: WilmaScheduleEntry[] = [];
-    const seenLessonKeys = new Set<string>();
-
-    // Range: -7 to +14 days
-    for (let i = -7; i <= 14; i++) {
-      const d = addDays(now, i);
-      // Skip weekends to save calls
-      if (d.getDay() === 0 || d.getDay() === 6) continue;
-
-      const dateStr = formatDate(d);
-      const scheduleResult = await runWilmaCommand([
-        "schedule",
-        "list",
-        "--date",
-        dateStr,
-        "--student",
-        studentId,
-      ]);
-
-      const lessons = Array.isArray(scheduleResult)
-        ? scheduleResult
-        : scheduleResult &&
-            typeof scheduleResult === "object" &&
-            "lessons" in scheduleResult &&
-            Array.isArray(scheduleResult.lessons)
-          ? scheduleResult.lessons
-          : [];
-
-      for (const lesson of lessons) {
-        const key = `${lesson.date}-${lesson.start}-${lesson.subjectCode}`;
-        if (!seenLessonKeys.has(key)) {
-          allLessons.push(lesson);
-          seenLessonKeys.add(key);
-        }
-      }
-    }
-    data.schedule = allLessons;
-  } catch (err) {
-    console.warn("Failed to fetch schedule range", {
-      student: studentId,
-      error: String(err),
-    });
-  }
-
-  try {
-    const examsResult = await runWilmaCommand([
-      "exams",
-      "list",
-      "--student",
-      studentId,
-    ]);
-    data.exams = Array.isArray(examsResult) ? examsResult : [];
-  } catch (err) {
-    console.warn("Failed to fetch exams", {
-      student: studentId,
-      error: String(err),
-    });
-  }
-
-  try {
-    const homeworkResult = await runWilmaCommand([
-      "homework",
-      "list",
-      "--student",
-      studentId,
-    ]);
-    data.homework = Array.isArray(homeworkResult) ? homeworkResult : [];
-  } catch (err) {
-    console.warn("Failed to fetch homework", {
-      student: studentId,
-      error: String(err),
-    });
-  }
-
-  // Messages: list -> filter -> read (or cache)
-  data.messages = await fetchMessages(studentId);
-
-  try {
-    const newsResult = await runWilmaCommand([
-      "news",
-      "list",
-      "--student",
-      studentId,
-    ]);
-    data.news = Array.isArray(newsResult) ? newsResult : [];
-  } catch (err) {
-    console.warn("Failed to fetch news", {
-      student: studentId,
-      error: String(err),
-    });
-  }
-
-  return data;
 }

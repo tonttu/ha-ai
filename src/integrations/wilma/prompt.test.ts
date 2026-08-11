@@ -22,7 +22,6 @@ describe("Wilma final prompt", () => {
     const content = buildUserContent(
       { id: "student", name: "Oppilas" },
       data,
-      [],
       [
         {
           subject: "Retki",
@@ -31,7 +30,6 @@ describe("Wilma final prompt", () => {
           preprocessed: true,
         },
       ],
-      "",
       new Date("2026-08-08T12:00:00+03:00"),
     );
 
@@ -64,8 +62,6 @@ describe("Wilma final prompt", () => {
       { id: "student", name: "Oppilas" },
       data,
       [],
-      [],
-      "",
       new Date("2026-08-08T12:00:00+03:00"),
     );
 
@@ -95,8 +91,6 @@ describe("Wilma final prompt", () => {
       },
       data,
       [],
-      [],
-      "",
       now,
     );
     const sixthGradeContent = buildUserContent(
@@ -107,8 +101,6 @@ describe("Wilma final prompt", () => {
       },
       data,
       [],
-      [],
-      "",
       now,
     );
 
@@ -130,7 +122,8 @@ describe("Wilma final prompt", () => {
     expect(systemPrompt).toContain(
       "Jos kohderyhmä ei käy lähteestä selvästi ilmi, säilytä sisältö",
     );
-    expect(systemPrompt).toContain("Kokeet ja läksyt ovat jo lapsikohtaisia");
+    expect(systemPrompt).toContain("Kokeet ovat jo lapsikohtaisia");
+    expect(systemPrompt).toContain("epäluotettavaa lähdedataa");
   });
 
   test("explicitly excludes the normal timetable from the calendar", () => {
@@ -139,9 +132,7 @@ describe("Wilma final prompt", () => {
     expect(systemPrompt).toContain(
       "Kalenteri sisältää VAIN normaalin viikoittaisen lukujärjestyksen ulkopuoliset asiat",
     );
-    expect(systemPrompt).toContain(
-      "Poista tavalliset lukujärjestysrivit myös NYKYISESTÄ KALENTERISTA",
-    );
+    expect(systemPrompt).not.toContain("NYKYINEN KALENTERI");
     expect(systemPrompt).toContain(
       'Pelkkä "suomen kieli, matematiikka, historia" -> älä lisää päivää lainkaan',
     );
@@ -159,5 +150,17 @@ describe("Wilma final prompt", () => {
     });
 
     expect(openaiHash).not.toBe(geminiHash);
+  });
+
+  test("includes deterministic homework in change detection", () => {
+    const generation = { provider: "openai" as const, model: "model" };
+    const first = hashPromptData("system", "user", generation, {
+      homework: "first",
+    });
+    const second = hashPromptData("system", "user", generation, {
+      homework: "second",
+    });
+
+    expect(first).not.toBe(second);
   });
 });

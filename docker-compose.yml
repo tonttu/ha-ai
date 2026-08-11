@@ -4,13 +4,15 @@ services:
     container_name: ha-ai
     restart: "no"
     volumes:
-      - wilmai-config:/root/.config/wilmai # Wilma credentials (persistent)
+      - wilmai-config:/home/bun/.config/wilmai # Wilma credentials (persistent)
       - ./data:/app/data # Markdown files & hashes
       - ./config:/app/config:ro # App configuration (read-only)
     environment:
       - TZ=Europe/Helsinki
     env_file:
       - .env
+    security_opt:
+      - no-new-privileges:true
 
 volumes:
   wilmai-config:
