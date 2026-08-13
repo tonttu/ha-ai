@@ -3,7 +3,6 @@ import type { HomeworkWithDeadline } from "./types";
 const CALENDAR_DELIMITER = "---CALENDAR---";
 const END_DELIMITER = "---END---";
 
-/** Parse the exact final-generation contract and reject malformed output. */
 export function parseCalendarResponse(response: string): string {
   const match = response.match(
     /^\s*---CALENDAR---[ \t]*\r?\n([\s\S]*?)\r?\n---END---\s*$/,
@@ -25,11 +24,11 @@ export function parseCalendarResponse(response: string): string {
   return calendar;
 }
 
-/** Homework is structured source data, so render it without an LLM call. */
+// Render structured homework directly instead of asking the model to reproduce it.
 export function renderHomeworkMarkdown(
   homework: HomeworkWithDeadline[],
 ): string {
-  if (homework.length === 0) return "Ei läksyjä 🎉";
+  if (homework.length === 0) return "";
 
   return homework
     .map((entry) => {

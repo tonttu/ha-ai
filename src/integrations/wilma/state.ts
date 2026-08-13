@@ -85,7 +85,6 @@ export async function writeHash(
   await writeMarkdown(`${studentId}.hash`, hash);
 }
 
-/** Read the last fully committed output for a student. */
 export async function readStudentOutput(
   studentId: string,
 ): Promise<StudentOutputState> {
@@ -107,7 +106,7 @@ export async function readStudentOutput(
         updatedAt = parsed.data.updatedAt;
       }
     } catch {
-      // A corrupt/incomplete metadata file is treated as legacy state.
+      // Fall back to file timestamps for old or partially written state.
     }
   }
 
@@ -126,10 +125,8 @@ export async function readStudentOutput(
   return { calendar, homework, hash, updatedAt };
 }
 
-/**
- * Commit generated output using atomic file replacements. The hash is written
- * last, so an interrupted commit is regenerated on the next run.
- */
+// Write the hash last. If the process stops midway, the next run regenerates
+// the output instead of treating a partial commit as current.
 export async function commitStudentOutput(
   studentId: string,
   output: StudentOutputCommit,
@@ -181,7 +178,6 @@ export async function writePublishedStudentIds(ids: string[]): Promise<void> {
   );
 }
 
-/** Remove persisted output and caches after a student is deleted from config. */
 export async function removeStudentState(studentId: string): Promise<void> {
   if (!SAFE_STUDENT_ID.test(studentId)) {
     throw new Error(`Invalid student id for cleanup: ${studentId}`);
@@ -214,7 +210,6 @@ export async function removeStudentState(studentId: string): Promise<void> {
   }
 }
 
-/** Acquire a cross-process lock and return an idempotent release callback. */
 export async function acquireRunLock(): Promise<() => Promise<void>> {
   const root = await ensureDataDir();
   const path = join(root, ".run.lock");

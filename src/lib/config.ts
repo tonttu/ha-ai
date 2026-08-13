@@ -1,6 +1,3 @@
-// Configuration loader for ha-ai
-// Loads YAML config file + environment variables
-
 import { parse as parseYaml } from "yaml";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -36,16 +33,13 @@ const MqttConfigSchema = z.object({
   password: z.string(),
 });
 
-/** Load and merge YAML config with environment variables */
 export async function loadConfig(): Promise<AppConfig> {
-  // Load YAML config
   const yamlConfig = await loadYamlConfig();
 
   const integrations = yamlConfig?.integrations as
     | { wilma?: unknown }
     | undefined;
 
-  // Environment variables (MQTT optional for --dry-run)
   const mqtt = loadMqttConfig(process.env);
 
   const wilmaConfig = loadWilmaConfig(integrations?.wilma);
@@ -68,7 +62,6 @@ export async function loadConfig(): Promise<AppConfig> {
   return config;
 }
 
-/** Parse MQTT environment variables and reject invalid network settings. */
 export function loadMqttConfig(
   env: Record<string, string | undefined>,
 ): MqttConfig {
@@ -101,7 +94,6 @@ interface LlmPricingInput {
   };
 }
 
-/** Normalize the YAML price override into the provider-neutral representation. */
 export function normalizeLlmPricing(
   input: LlmPricingInput | undefined,
 ): LlmPricing | undefined {
@@ -124,13 +116,13 @@ export function normalizeLlmPricing(
   };
 }
 
-/** Resolve provider/model defaults while preserving model-only Gemini configs. */
 export function resolveLlmSelection(
   input: LlmSelectionInput,
   warn: (message: string) => void = console.warn,
 ): Pick<LlmConfig, "provider" | "model"> {
   let provider = input.provider;
 
+  // Older configs specified only a Gemini model, so keep accepting that form.
   if (!provider && input.model) {
     provider = input.model.startsWith("gemini-") ? "gemini" : "openai";
     warn(
@@ -148,12 +140,10 @@ export function resolveLlmSelection(
   };
 }
 
-/** Return the API-key environment variable required by a provider. */
 export function apiKeyEnvName(provider: LlmProvider): string {
   return provider === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY";
 }
 
-/** Load YAML config file if it exists */
 export async function loadYamlConfig(
   configPaths: string[] = process.env.CONFIG_PATH
     ? [process.env.CONFIG_PATH]
@@ -176,7 +166,6 @@ export async function loadYamlConfig(
   return null;
 }
 
-/** Get required environment variable or throw */
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -185,7 +174,6 @@ function requireEnv(name: string): string {
   return value;
 }
 
-/** Get optional environment variable with default */
 export function optionalEnv(name: string, defaultValue: string): string {
   return process.env[name] || defaultValue;
 }

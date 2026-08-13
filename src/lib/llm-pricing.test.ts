@@ -31,7 +31,7 @@ const makeSnapshot = (
 });
 
 describe("LLM pricing", () => {
-  test("catalogs both default models with auditable metadata", () => {
+  test("records a source and verification date for both default models", () => {
     expect(
       MODEL_PRICE_CATALOG.some(
         (entry) =>
@@ -86,7 +86,7 @@ describe("LLM pricing", () => {
     expect(summary.costUsd).toBeCloseTo(0.3, 12);
   });
 
-  test("uses the active-model override before the catalog", () => {
+  test("uses configured prices before built-in prices", () => {
     const summary = summarizeLlmRunCost(
       makeSnapshot([
         makeRecord({
@@ -191,7 +191,7 @@ describe("LLM pricing", () => {
     );
   });
 
-  test("formats one concise aggregate and warns when catalog data is stale", () => {
+  test("formats one summary line and warns when prices are stale", () => {
     const summary = summarizeLlmRunCost(
       makeSnapshot([makeRecord()]),
       { provider: "openai", model: "gpt-5.6-luna" },

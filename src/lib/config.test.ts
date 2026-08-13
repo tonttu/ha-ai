@@ -41,7 +41,7 @@ describe("LLM configuration", () => {
     expect(apiKeyEnvName("gemini")).toBe("GEMINI_API_KEY");
   });
 
-  test("normalizes active-model pricing and defaults special input rates", () => {
+  test("uses the input rate when cache rates are omitted", () => {
     expect(
       normalizeLlmPricing({
         input_per_million_usd: 1,
@@ -78,7 +78,7 @@ describe("LLM configuration", () => {
     );
   });
 
-  test("fails on a present invalid YAML file instead of hiding the error", async () => {
+  test("reports an invalid YAML file instead of treating it as missing", async () => {
     const root = await mkdtemp(join(tmpdir(), "ha-ai-config-"));
     const path = join(root, "config.yaml");
     try {

@@ -1,6 +1,3 @@
-// MQTT client wrapper for ha-ai
-// Handles connection, publishing, and Home Assistant MQTT Discovery
-
 import mqtt from "mqtt";
 import type { MqttConfig, MqttDiscoveryPayload } from "./types";
 
@@ -12,7 +9,6 @@ export class HaMqttClient {
     private readonly connectClient: typeof mqtt.connect = mqtt.connect,
   ) {}
 
-  /** Connect to the MQTT broker */
   async connect(): Promise<void> {
     return new Promise((resolve, reject) => {
       const url = `mqtt://${this.config.host}:${this.config.port}`;
@@ -48,7 +44,6 @@ export class HaMqttClient {
     });
   }
 
-  /** Publish MQTT Discovery config for a sensor */
   async publishDiscovery(
     discoveryPrefix: string,
     sensorId: string,
@@ -58,12 +53,10 @@ export class HaMqttClient {
     await this.publish(topic, JSON.stringify(payload), { retain: true });
   }
 
-  /** Publish a state value (short string, max 255 chars) */
   async publishState(topic: string, state: string): Promise<void> {
     await this.publish(topic, state, { retain: true });
   }
 
-  /** Publish attributes as JSON (for long content like markdown) */
   async publishAttributes(
     topic: string,
     attributes: Record<string, unknown>,
@@ -72,12 +65,10 @@ export class HaMqttClient {
     await this.publish(topic, payload, { retain: true });
   }
 
-  /** Clear a retained topic, including obsolete discovery configurations. */
   async clearRetained(topic: string): Promise<void> {
     await this.publish(topic, "", { retain: true });
   }
 
-  /** Disconnect from the broker */
   async disconnect(): Promise<void> {
     if (!this.client) return;
     const client = this.client;
@@ -90,7 +81,6 @@ export class HaMqttClient {
     );
   }
 
-  /** Internal publish helper */
   private async publish(
     topic: string,
     payload: string,

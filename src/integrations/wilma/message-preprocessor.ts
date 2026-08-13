@@ -76,11 +76,8 @@ interface PreparedResult {
   rawFallback: boolean;
 }
 
-/**
- * Summarize uncached Wilma messages and return compact, calendar-relevant data.
- * Cache entries are scoped by student/message ID and validated by content and
- * generation settings before reuse.
- */
+// A cached summary is reused only if the source text and generation settings
+// still match.
 export async function preprocessMessages(
   student: StudentConfig,
   messages: WilmaMessageForLlm[],

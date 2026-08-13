@@ -1,7 +1,7 @@
 {
   "name": "ha-ai",
   "version": "0.1.0",
-  "description": "LLM-powered Home Assistant integrations",
+  "description": "Wilma school data for Home Assistant, summarized with an LLM",
   "type": "module",
   "scripts": {
     "format": "biome format --write src",

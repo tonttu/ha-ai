@@ -1,3 +1,5 @@
+// Files under DATA_DIR may contain school data. Keep them owner-only and reject
+// paths that escape the data directory.
 import {
   chmod,
   mkdir,
@@ -21,7 +23,6 @@ import {
 const PRIVATE_DIRECTORY_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
 
-/** Resolve a path below root and reject traversal or an absolute child path. */
 export function resolveBelow(root: string, ...parts: string[]): string {
   const resolvedRoot = resolve(root);
   const candidate = resolve(resolvedRoot, ...parts);
@@ -41,13 +42,11 @@ export function resolveBelow(root: string, ...parts: string[]): string {
   return candidate;
 }
 
-/** Create a private directory and repair permissive modes on existing paths. */
 export async function ensurePrivateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: PRIVATE_DIRECTORY_MODE });
   await chmod(path, PRIVATE_DIRECTORY_MODE);
 }
 
-/** Atomically replace a private file, keeping data unreadable by other users. */
 export async function writePrivateFile(
   path: string,
   content: string,
@@ -72,14 +71,12 @@ export async function writePrivateFile(
   }
 }
 
-/** Read a private file and repair an older permissive file mode. */
 export async function readPrivateFile(path: string): Promise<string> {
   const content = await readFile(path, "utf8");
   await chmod(path, PRIVATE_FILE_MODE);
   return content;
 }
 
-/** Remove regular cache files older than the configured retention period. */
 export async function pruneOldFiles(
   root: string,
   retentionDays: number,

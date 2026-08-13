@@ -10,7 +10,7 @@ const emptyData = {
 };
 
 describe("Wilma worker boundary", () => {
-  test("accepts only validated complete worker results", () => {
+  test("rejects malformed or incomplete worker output", () => {
     expect(
       parseWorkerResult(JSON.stringify({ ok: true, data: emptyData })),
     ).toEqual(emptyData);

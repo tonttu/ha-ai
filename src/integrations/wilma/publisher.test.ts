@@ -42,7 +42,7 @@ const config = loadWilmaConfig({
 });
 
 describe("Wilma MQTT publishing", () => {
-  test("publishes stable default entity IDs and a stable update timestamp", async () => {
+  test("publishes default entity IDs and the supplied update timestamp", async () => {
     const fake = new FakeMqtt();
     const updatedAt = "2026-08-10T09:00:00.000Z";
     await publishStudentData(

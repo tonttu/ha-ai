@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { parseCalendarResponse, renderHomeworkMarkdown } from "./parser";
 
 describe("Wilma output parsing", () => {
-  test("accepts only the exact, ordered calendar contract", () => {
+  test("rejects anything outside the calendar delimiters", () => {
     expect(
       parseCalendarResponse(
         "---CALENDAR---\n### Vko 33\n| Päivä | Ohjelma |\n---END---",
@@ -22,8 +22,8 @@ describe("Wilma output parsing", () => {
     }
   });
 
-  test("renders structured homework deterministically and safely", () => {
-    expect(renderHomeworkMarkdown([])).toBe("Ei läksyjä 🎉");
+  test("escapes Markdown when rendering homework", () => {
+    expect(renderHomeworkMarkdown([])).toBe("");
     expect(
       renderHomeworkMarkdown([
         {

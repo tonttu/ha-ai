@@ -86,7 +86,6 @@ interface ResolvedPricing {
   source: LlmPricingSource;
 }
 
-/** Price and aggregate all metered calls in a run. */
 export function summarizeLlmRunCost(
   snapshot: LlmUsageSnapshot,
   selection: LlmPricingSelection,
@@ -142,7 +141,6 @@ export function summarizeLlmRunCost(
   };
 }
 
-/** Format the single run-level usage line emitted by the integration. */
 export function formatLlmRunCost(summary: LlmRunCostSummary): string {
   const inputDetails = [
     `${formatTokens(summary.cachedInputTokens)} cached`,

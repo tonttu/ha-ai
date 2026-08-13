@@ -113,7 +113,7 @@ describe("Wilma final prompt", () => {
     );
   });
 
-  test("defines conservative audience filtering in the system prompt", () => {
+  test("keeps notices when their audience is unclear", () => {
     const systemPrompt = buildSystemPrompt();
 
     expect(systemPrompt).toContain(
@@ -152,7 +152,7 @@ describe("Wilma final prompt", () => {
     expect(openaiHash).not.toBe(geminiHash);
   });
 
-  test("includes deterministic homework in change detection", () => {
+  test("changes the prompt hash when rendered homework changes", () => {
     const generation = { provider: "openai" as const, model: "model" };
     const first = hashPromptData("system", "user", generation, {
       homework: "first",

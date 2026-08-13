@@ -1,5 +1,3 @@
-// TypeScript types for Wilma integration
-
 import { z } from "zod";
 
 const NonEmptyStringSchema = z.string().trim().min(1).max(500);
@@ -31,7 +29,6 @@ const MqttTopicPrefixSchema = z
     "MQTT topic prefix must not contain wildcards, control characters, or empty segments",
   );
 
-/** Optional school details used to filter shared messages and news. */
 export const StudentSchoolContextSchema = z
   .object({
     grade: NonEmptyStringSchema.optional(),
@@ -46,12 +43,10 @@ export const StudentSchoolContextSchema = z
   );
 export type StudentSchoolContext = z.infer<typeof StudentSchoolContextSchema>;
 
-/** Student configuration from config.yaml */
 export const StudentConfigSchema = z
   .object({
     id: StudentIdSchema,
     name: NonEmptyStringSchema,
-    /** Wilma student number or name; defaults to id for backwards compatibility. */
     wilma_student: NonEmptyStringSchema.optional(),
     school_context: StudentSchoolContextSchema.optional(),
   })
@@ -78,7 +73,6 @@ const LlmPricingConfigSchema = z
   })
   .strict();
 
-/** Wilma integration configuration */
 export const WilmaConfigSchema = z
   .object({
     students: z
@@ -130,10 +124,6 @@ export const WilmaConfigSchema = z
   })
   .strict();
 export type WilmaConfig = z.infer<typeof WilmaConfigSchema>;
-
-// -- Wilma CLI output types --
-// These are based on the wilma-cli --json output format.
-// The exact structure may need adjustment based on actual CLI output.
 
 export interface WilmaScheduleEntry {
   /** YYYY-MM-DD */
@@ -214,7 +204,6 @@ export interface WilmaNewsEntry {
   fetchedAt: string;
 }
 
-/** All data fetched from Wilma for one student */
 export interface WilmaStudentData {
   schedule: WilmaScheduleEntry[];
   exams: WilmaExamEntry[];
@@ -222,8 +211,6 @@ export interface WilmaStudentData {
   messages: WilmaMessageForLlm[];
   news: WilmaNewsEntry[];
 }
-
-// -- Processed types --
 
 export interface HomeworkWithDeadline {
   subject: string;

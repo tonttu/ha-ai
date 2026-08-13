@@ -113,10 +113,8 @@ function fetchTimeoutMs(): number {
     : DEFAULT_FETCH_TIMEOUT_MS;
 }
 
-/**
- * Fetch one student's complete data in an isolated worker. The isolation gives
- * us a hard timeout even though the upstream Wilma client has no AbortSignal.
- */
+// The upstream client has no AbortSignal, so a worker process provides the hard
+// timeout.
 export async function fetchStudentData(
   student: StudentConfig,
   cacheRetentionDays: number,

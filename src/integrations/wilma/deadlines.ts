@@ -1,6 +1,3 @@
-// Homework deadline calculation. Determines when homework is due based on the
-// next occurrence of the subject in the schedule.
-
 import type {
   HomeworkWithDeadline,
   WilmaHomeworkEntry,
@@ -13,12 +10,8 @@ import {
   toHelsinkiIsoDate,
 } from "./time";
 
-/**
- * Calculate homework deadlines based on the schedule.
- *
- * Logic: Homework is due the next time the subject appears in the schedule
- * after the date the homework was given.
- */
+// Wilma records when homework was assigned, but not when it is due. Use the
+// next lesson in the same subject as the deadline.
 export function calculateDeadlines(
   homework: WilmaHomeworkEntry[],
   schedule: WilmaScheduleEntry[],
@@ -27,7 +20,6 @@ export function calculateDeadlines(
   const todayStr = toHelsinkiIsoDate(today);
   const tomorrowStr = helsinkiDateAtOffset(today, 1);
 
-  // Build maps for dates and full names
   const subjectDates = buildSubjectDateMap(schedule);
   const subjectNames = buildSubjectNameMap(schedule);
 
@@ -41,7 +33,7 @@ export function calculateDeadlines(
     const isTomorrow = deadlineStr === tomorrowStr;
     const isOverdue = deadlineStr !== null && deadlineStr < todayStr;
 
-    // Cutoff logic: After 10:00 AM, today's homework is no longer relevant for the display
+    // At 10:00, today's homework drops off the kitchen display.
     const currentHour = helsinkiHour(today);
     const isToday = isTodayBase && currentHour < 10;
 
@@ -58,7 +50,6 @@ export function calculateDeadlines(
     };
   });
 
-  // Sort by deadline (soonest first), then filter out old ones
   const relevant = results
     .filter((hw) => !hw.isOverdue)
     .sort((a, b) => {
@@ -70,7 +61,6 @@ export function calculateDeadlines(
   return relevant;
 }
 
-/** Get homework that is due today or tomorrow */
 export function getTodayAndTomorrowHomework(
   allHomework: HomeworkWithDeadline[],
 ): {
@@ -83,7 +73,6 @@ export function getTodayAndTomorrowHomework(
   };
 }
 
-/** Get the homework entries that should be shown on the display */
 export function getRelevantHomeworkForDisplay(
   allHomework: HomeworkWithDeadline[],
 ): HomeworkWithDeadline[] {
@@ -91,7 +80,6 @@ export function getRelevantHomeworkForDisplay(
   return [...today, ...tomorrow];
 }
 
-/** Build a map: subject name (lowercase) -> sorted list of dates */
 function buildSubjectDateMap(
   schedule: WilmaScheduleEntry[],
 ): Map<string, string[]> {
@@ -112,7 +100,6 @@ function buildSubjectDateMap(
     }
   }
 
-  // Sort each subject's dates
   for (const [key, dates] of map) {
     map.set(key, dates.sort());
   }
@@ -120,10 +107,6 @@ function buildSubjectDateMap(
   return map;
 }
 
-/**
- * Find the next occurrence of a subject after a given date.
- * Returns the date string or null if not found.
- */
 function findNextOccurrence(
   hw: WilmaHomeworkEntry,
   subjectDates: Map<string, string[]>,
@@ -143,7 +126,7 @@ function findNextOccurrence(
     }
   }
 
-  // Fuzzy fallback: try finding if any mapKey contains our base code
+  // Wilma sometimes varies subject codes (for example "rub" and "rub1.a").
   const baseHwCode = hw.subjectCode
     ? normalizeSubjectCode(hw.subjectCode)
     : normalizeSubject(hw.subject);
@@ -158,7 +141,6 @@ function findNextOccurrence(
   return null;
 }
 
-/** Build a map of normalized subject codes to their full names */
 function buildSubjectNameMap(
   schedule: WilmaScheduleEntry[],
 ): Map<string, string> {
@@ -174,7 +156,6 @@ function buildSubjectNameMap(
   return map;
 }
 
-/** Try to find the full name of a subject from the schedule mapping */
 function findFullName(
   hw: WilmaHomeworkEntry,
   subjectNames: Map<string, string>,
@@ -188,13 +169,12 @@ function findFullName(
   return nameFromSubject || null;
 }
 
-/** Normalize subject name for matching (lowercase, trim) */
 function normalizeSubject(subject: string): string {
   return subject.toLowerCase().trim();
 }
 
 function normalizeSubjectCode(code: string): string {
-  // Extract only letters from the beginning: "hi6k" -> "hi", "ma.a" -> "ma", "rub1.a" -> "rub"
+  // "hi6k" -> "hi", "ma.a" -> "ma", "rub1.a" -> "rub"
   const match = code.toLowerCase().match(/^[a-zåäö]+/);
   return match ? match[0] : code.toLowerCase();
 }

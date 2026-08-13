@@ -10,6 +10,11 @@
             - type: markdown
               content: |
                 {{ state_attr('sensor.ha_ai_wilma_child1_homework', 'content') }}
+              card_mod:
+                style: |
+                  :host {
+                    display: {% if state_attr('sensor.ha_ai_wilma_child1_homework', 'content') %}block{% else %}none{% endif %};
+                  }
             - type: markdown
               content: >
                 {{ state_attr('sensor.ha_ai_wilma_child1_calendar', 'content') }}

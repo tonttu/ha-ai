@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { loadWilmaConfig } from "./config";
 
 describe("Wilma configuration", () => {
-  test("accepts structured school context and keeps it optional", () => {
+  test("accepts school context without requiring it", () => {
     const config = loadWilmaConfig({
       students: [
         {
@@ -57,7 +57,7 @@ describe("Wilma configuration", () => {
     ).toThrow("Invalid Wilma configuration");
   });
 
-  test("accepts a complete active-model pricing override", () => {
+  test("accepts a full pricing override for the selected model", () => {
     const config = loadWilmaConfig({
       students: [{ id: "child", name: "Child" }],
       llm: {

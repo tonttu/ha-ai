@@ -42,7 +42,7 @@ describe("Wilma private state", () => {
     );
   });
 
-  test("reads only fully committed metadata and removes sensitive debug output", async () => {
+  test("uses metadata only when its hash matches and removes debug output", async () => {
     await commitStudentOutput("child", {
       calendar: "calendar",
       homework: "homework",

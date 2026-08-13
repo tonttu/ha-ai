@@ -134,7 +134,6 @@ async function removeObsoleteStudents(
   }
 }
 
-/** Process one student without committing unless every preceding stage succeeds. */
 export async function processStudent(
   student: StudentConfig,
   llm: LlmClient,
@@ -200,8 +199,7 @@ export async function processStudent(
     !dryRun &&
     wilmaConfig.behavior.skip_if_unchanged &&
     dataHash === previous?.hash &&
-    previous.calendar &&
-    previous.homework
+    previous.calendar
   ) {
     console.log("Data unchanged, skipping final LLM generation", {
       student: student.id,

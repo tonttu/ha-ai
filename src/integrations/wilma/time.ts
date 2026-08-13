@@ -1,11 +1,10 @@
 const HELSINKI_TIME_ZONE = "Europe/Helsinki";
 
-/** Return the calendar date at the instant in Helsinki as YYYY-MM-DD. */
 export function toHelsinkiIsoDate(date: Date): string {
   return date.toLocaleDateString("sv-SE", { timeZone: HELSINKI_TIME_ZONE });
 }
 
-/** Add calendar days without depending on the host machine's timezone. */
+// Work from the ISO date itself so the host timezone cannot shift the result.
 export function addIsoDateDays(isoDate: string, days: number): string {
   const date = new Date(`${isoDate}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) {

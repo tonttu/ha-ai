@@ -1,8 +1,5 @@
-// Wilma integration configuration loader
-
 import { type WilmaConfig, WilmaConfigSchema } from "./types";
 
-/** Load and validate Wilma-specific configuration */
 export function loadWilmaConfig(raw: unknown): WilmaConfig {
   try {
     return WilmaConfigSchema.parse(raw ?? {});

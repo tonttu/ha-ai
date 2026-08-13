@@ -61,7 +61,7 @@ describe("LLM usage normalization", () => {
     });
   });
 
-  test("takes an isolated snapshot of concurrent-safe synchronous records", () => {
+  test("returns a snapshot that cannot mutate the meter", () => {
     const meter = new LlmUsageMeter();
     meter.record(
       normalizeOpenAiUsage(

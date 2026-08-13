@@ -1,7 +1,3 @@
-// Shared types for ha-ai platform
-
-// -- MQTT --
-
 export interface MqttConfig {
   host: string;
   port: number;
@@ -32,8 +28,6 @@ export interface MqttDiscoveryPayload {
   origin: MqttDiscoveryOrigin;
   icon?: string;
 }
-
-// -- LLM --
 
 export type LlmProvider = "openai" | "gemini";
 
@@ -89,8 +83,6 @@ export interface LlmGenerationIdentity {
   maxOutputTokens?: number;
 }
 
-// -- Config --
-
 import type { WilmaConfig } from "../integrations/wilma/types";
 
 export interface AppConfig {
@@ -100,8 +92,6 @@ export interface AppConfig {
     wilma: WilmaConfig;
   };
 }
-
-// -- Integration interface --
 
 export interface Integration {
   name: string;

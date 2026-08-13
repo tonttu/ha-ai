@@ -21,7 +21,6 @@ export interface LlmUsageSnapshot {
   unmeteredCalls: LlmCallIdentity[];
 }
 
-/** Collect usage from every LLM call made during one integration run. */
 export class LlmUsageMeter {
   private readonly records: LlmUsageRecord[] = [];
   private readonly failedCalls: LlmCallIdentity[] = [];
@@ -70,7 +69,6 @@ export interface GeminiUsageLike {
   totalTokenCount?: number;
 }
 
-/** Convert Responses API usage into the shared, billed-token representation. */
 export function normalizeOpenAiUsage(
   identity: LlmCallIdentity,
   usage: OpenAiUsageLike,
@@ -94,7 +92,6 @@ export function normalizeOpenAiUsage(
   };
 }
 
-/** Convert Gemini usage, including separately billed thinking tokens. */
 export function normalizeGeminiUsage(
   identity: LlmCallIdentity,
   usage: GeminiUsageLike,

@@ -1,5 +1,3 @@
-// Provider-neutral LLM wrappers for ha-ai
-
 import { GoogleGenAI, type ThinkingConfig, ThinkingLevel } from "@google/genai";
 import OpenAI from "openai";
 import {
@@ -41,10 +39,6 @@ export class GeminiClient implements LlmClient {
     this.model = config.model;
   }
 
-  /**
-   * Generate content from a prompt.
-   * Returns the text response.
-   */
   async generate(
     prompt: string,
     options?: LlmGenerationOptions,
@@ -52,9 +46,6 @@ export class GeminiClient implements LlmClient {
     return this.createContent(undefined, prompt, options);
   }
 
-  /**
-   * Generate content with separate system instruction and user content.
-   */
   async generateWithSystem(
     systemInstruction: string,
     userContent: string,
@@ -193,13 +184,13 @@ export class OpenAiClient implements LlmClient {
   }
 }
 
-/** Map the provider-neutral effort to settings actually sent to Gemini. */
 export function toGeminiThinkingConfig(
   model: string,
   effort: LlmReasoningEffort | undefined,
 ): ThinkingConfig | undefined {
   if (!effort) return undefined;
 
+  // Gemini 2.5 uses token budgets; newer models accept named thinking levels.
   if (model.startsWith("gemini-2.5-")) {
     const budgets: Record<LlmReasoningEffort, number> = {
       none: 0,
@@ -223,7 +214,6 @@ export function toGeminiThinkingConfig(
   return { thinkingLevel: levels[effort] };
 }
 
-/** Reject blocked, truncated, or empty Gemini responses. */
 export function validateGeminiTextResponse(
   response: GeminiTextResponse,
 ): string {
@@ -246,7 +236,6 @@ export function validateGeminiTextResponse(
   return text;
 }
 
-/** Reject non-completed, errored, or empty OpenAI Responses API results. */
 export function validateOpenAiTextResponse(response: {
   status?: string;
   error?: { code?: string; message?: string } | null;
@@ -268,7 +257,6 @@ export function validateOpenAiTextResponse(response: {
   return text;
 }
 
-/** Construct the configured provider client. */
 export function createLlmClient(
   config: LlmConfig,
   usageMeter?: LlmUsageMeter,

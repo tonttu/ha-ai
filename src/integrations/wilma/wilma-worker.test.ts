@@ -87,7 +87,7 @@ function backend(overrides: Partial<WilmaBackend> = {}): WilmaBackend {
 }
 
 describe("Wilma source worker", () => {
-  test("fetches complete uncapped overview, message, and news bodies", async () => {
+  test("fetches every overview item and the full message and news bodies", async () => {
     const result = await fetchWilmaData({
       studentId: "child",
       wilmaStudent: "12345",

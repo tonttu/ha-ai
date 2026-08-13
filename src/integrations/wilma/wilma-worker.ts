@@ -91,7 +91,7 @@ export interface WilmaWorkerResult {
   issues?: Array<{ source: string; error: string }>;
 }
 
-/** Fetch all source groups while preserving explicit source-level failures. */
+// Fetch the source groups independently so one failure does not hide the rest.
 export async function fetchWilmaData(
   options: WilmaWorkerOptions,
 ): Promise<WilmaWorkerResult> {

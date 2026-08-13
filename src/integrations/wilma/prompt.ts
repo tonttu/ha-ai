@@ -1,5 +1,3 @@
-// LLM prompt builder for Wilma integration
-
 import type { LlmGenerationIdentity } from "../../lib/types";
 import { finnishDate, finnishWeekday } from "./time";
 import type {
@@ -8,7 +6,6 @@ import type {
   WilmaStudentData,
 } from "./types";
 
-/** Build the system instruction for the LLM */
 export function buildSystemPrompt(): string {
   return `Olet koulutietojen tiivistäjä keittiön seinänäyttöä varten.
 Tuotat yhden suomenkielisen Markdown-kalenterin.
@@ -59,7 +56,6 @@ VASTAUSMUOTO — vastaa TASAN tässä muodossa:
 ---END---`;
 }
 
-/** Build the user content with all data for one student */
 export function buildUserContent(
   student: StudentConfig,
   wilmaData: WilmaStudentData,
@@ -91,7 +87,7 @@ export function buildUserContent(
     "```json",
     JSON.stringify(
       wilmaData.news.map((n) => {
-        // Exclude fetchedAt from hash to avoid unnecessary changes
+        // fetchedAt changes on every fetch but has no bearing on the calendar.
         const { fetchedAt: _, ...rest } = n;
         return rest;
       }),
@@ -104,7 +100,6 @@ export function buildUserContent(
   return parts.join("\n");
 }
 
-/** Compute a hash of the prompt for change detection */
 export function hashPromptData(
   systemPrompt: string,
   userContent: string,
