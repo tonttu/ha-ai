@@ -22,6 +22,36 @@ describe("Wilma worker boundary", () => {
     ).toThrow();
   });
 
+  test("accepts exams and homework with missing Wilma course names", () => {
+    const data = {
+      ...emptyData,
+      exams: [
+        {
+          examId: 1,
+          date: "2026-09-02",
+          name: "Chapter 1",
+          subject: "",
+          subjectCode: "",
+          topic: null,
+          teacher: "Teacher",
+          teacherCode: "T",
+        },
+      ],
+      homework: [
+        {
+          date: "2026-09-01",
+          subject: "",
+          subjectCode: "",
+          homework: "Read chapter 1",
+          teacher: "Teacher",
+          teacherCode: "T",
+        },
+      ],
+    };
+
+    expect(parseWorkerResult(JSON.stringify({ ok: true, data }))).toEqual(data);
+  });
+
   test("throws a typed error carrying partial data for incomplete sources", () => {
     try {
       parseWorkerResult(

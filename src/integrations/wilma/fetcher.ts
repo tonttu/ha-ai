@@ -3,7 +3,8 @@ import { z } from "zod";
 import type { StudentConfig, WilmaStudentData } from "./types";
 
 const DEFAULT_FETCH_TIMEOUT_MS = 120_000;
-const NonEmptyStringSchema = z.string().trim().min(1);
+const TrimmedStringSchema = z.string().trim();
+const NonEmptyStringSchema = TrimmedStringSchema.min(1);
 const IsoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -31,7 +32,8 @@ const WilmaExamEntrySchema = z.object({
   examId: z.number().int().positive(),
   date: IsoDateSchema,
   name: NonEmptyStringSchema,
-  subject: NonEmptyStringSchema,
+  // Wilma can omit CourseName while still returning a valid exam.
+  subject: TrimmedStringSchema,
   subjectCode: z.string(),
   topic: z.string().nullable(),
   teacher: z.string(),
@@ -40,7 +42,8 @@ const WilmaExamEntrySchema = z.object({
 
 const WilmaHomeworkEntrySchema = z.object({
   date: IsoDateSchema,
-  subject: NonEmptyStringSchema,
+  // Wilma can omit CourseName while still returning valid homework.
+  subject: TrimmedStringSchema,
   subjectCode: z.string(),
   homework: NonEmptyStringSchema,
   teacher: z.string(),
